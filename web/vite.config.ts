@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,10 +53,23 @@ function levels(): Plugin {
   };
 }
 
+/** Short commit hash for the report button's "Game info", or "unknown" outside a git checkout. */
+function gitVersion() {
+  try {
+    return execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim();
+  } catch {
+    return 'unknown';
+  }
+}
+
 export default defineConfig({
   // Relative base so the build works from any sub-path (GitHub Pages, itch.io).
   base: './',
   plugins: [levels()],
+  define: {
+    __APP_VERSION__: JSON.stringify(gitVersion()),
+    __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)),
+  },
   build: {
     chunkSizeWarningLimit: 1600, // Phaser alone is ~1.2 MB unminified
   },

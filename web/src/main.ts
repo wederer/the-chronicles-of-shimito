@@ -7,6 +7,7 @@ import { TitleScene } from './scenes/TitleScene';
 import { UIScene } from './scenes/UIScene';
 import { EditorScene } from './scenes/EditorScene';
 import { EditorHUDScene } from './scenes/EditorHUDScene';
+import { installReporter } from './report/report';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -20,6 +21,16 @@ const game = new Phaser.Game({
     arcade: { gravity: { x: 0, y: PHYSICS.gravity }, fps: PHYSICS.fps, debug: false },
   },
   scene: [BootScene, PreloadScene, TitleScene, GameScene, UIScene, EditorScene, EditorHUDScene],
+});
+
+// B or F8 anywhere (and a button on the title screen) opens the bug/idea report form. The text
+// says where in the game the report was made.
+installReporter(game, () => {
+  const scenes = game.scene;
+  if (scenes.isActive('Game')) return (scenes.getScene('Game') as GameScene).reportContext();
+  if (scenes.isActive('Editor')) return `level editor, ${(scenes.getScene('Editor') as EditorScene).hudState().key}`;
+  if (scenes.isActive('Title')) return 'title screen';
+  return scenes.getScenes(true).map((s) => s.sys.settings.key).join(', ') || 'loading';
 });
 
 // Handy for poking at the running game from the browser console during development.

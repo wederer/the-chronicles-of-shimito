@@ -24,6 +24,17 @@ Controls: A/D or ←/→ move, Space/W/↑ jump (hold for higher), left click th
 
 In dev builds the running game is available as `window.game` in the browser console.
 
+## Bug reports and ideas
+
+Players press **B** (or F8), or click "Report a bug or idea" on the title screen. The game pauses and
+shows a screenshot to mark up (circles, text), plus bug/idea, a title and a description
+(`src/report/`). The game is a static site, so it cannot create issues itself: it opens GitHub's
+prefilled "new issue" page for `wederer/the-chronicles-of-shimito` (`REPORT` in `config.ts`), where
+the player submits it with their own GitHub account. A link cannot carry an image, so the marked-up
+screenshot is copied to the clipboard first (or downloaded if that fails) for the player to paste.
+The issue text gets the game version (commit), where in the game it was reported, and the browser.
+`.github/workflows/label-issues.yml` labels new issues from their `[Bug]` / `[Idea]` title prefix.
+
 ## Deploy
 
 `../.github/workflows/deploy.yml` builds this folder and publishes `dist/` to GitHub Pages on every
