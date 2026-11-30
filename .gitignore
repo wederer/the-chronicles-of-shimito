@@ -1,0 +1,20 @@
+# --- Big original files (2011). They stay on disk, but are not committed. ---
+# The web game uses the processed copies in web/public/assets, which ARE committed.
+# Re-running `npm run assets` (web/scripts/prepare-assets.sh) needs these originals locally.
+
+# Hi-res 1000x1000 beaver art in the repo root (~3.8 MB each, ~57 MB total)
+/Biberbody*.png
+/slash2*.png
+
+# The original Java game, all 7 versions (Game 0.12 … Game 0.17 mit wolken, ~20 MB): sources,
+# compiled classes, Eclipse project files, images and sounds. The notes .txt files in the root
+# and Images/ are still committed.
+/Game *
+
+# --- Web build ---
+web/node_modules/
+web/dist/
+
+# --- System / editor ---
+.DS_Store
+.claude/settings.local.json

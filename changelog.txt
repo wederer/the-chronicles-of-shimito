@@ -1,0 +1,11 @@
+*Game 0.16*
+14.06.2011:
+-added Shuriken
+-changed absolute to relative filepaths
+15.06.2011:
+-fixed a bug concerning the coordinates of Shuriken
+-fixed a soundbug(some bugs do still occur)
+*Game 0.17*
+20.06.2011:
+-Fullscreen added(not final)
+-disabled music coz of lag

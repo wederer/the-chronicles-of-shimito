@@ -1,0 +1,57 @@
+import Phaser from 'phaser';
+import { GAME_HEIGHT, GAME_WIDTH, PLAYER } from '../config';
+import type { GameScene } from './GameScene';
+
+/**
+ * HUD drawn over the game at native resolution (the game camera is zoomed, which would blur
+ * text). Runs in parallel with GameScene, which launches it, and reads its state every frame.
+ */
+export class UIScene extends Phaser.Scene {
+  private hearts: Phaser.GameObjects.Text[] = [];
+  private enemyCount!: Phaser.GameObjects.Text;
+  private debugText!: Phaser.GameObjects.Text;
+  private shownEnd: string | null = null;
+
+  constructor() {
+    super('UI');
+  }
+
+  create() {
+    this.hearts = [];
+    this.shownEnd = null;
+    for (let i = 0; i < PLAYER.maxHp; i++) {
+      this.hearts.push(this.add.text(18 + i * 36, 12, '♥', { fontSize: '36px', color: '#e8323c' }).setStroke('#000', 5));
+    }
+    this.enemyCount = this.add.text(20, 58, '', { fontSize: '18px', color: '#ffffff' }).setShadow(1, 1, '#000', 2);
+    this.add
+      .text(GAME_WIDTH / 2, GAME_HEIGHT - 12, 'A/D move · Space jump · Click throw · Right-click/J sword · Shift dash · Enter reset · Esc title · ` debug', {
+        fontSize: '16px',
+        color: '#ffffff',
+      })
+      .setOrigin(0.5, 1)
+      .setShadow(1, 1, '#000', 2);
+    this.debugText = this.add
+      .text(16, 88, '', { fontFamily: 'monospace', fontSize: '15px', color: '#ffffff', backgroundColor: '#00000088', padding: { x: 6, y: 4 } })
+      .setVisible(false);
+  }
+
+  update() {
+    const game = this.scene.get('Game') as GameScene;
+    if (!game.sys.isActive()) return;
+    const hud = game.hudState();
+    this.hearts.forEach((h, i) => h.setColor(i < hud.hp ? '#e8323c' : '#3a3a3a'));
+    this.enemyCount.setText(`Ninja beavers left: ${hud.enemiesLeft}`);
+    this.debugText.setVisible(hud.debugLines !== null).setText(hud.debugLines ?? []);
+    if (hud.state !== 'playing' && this.shownEnd !== hud.state) {
+      this.shownEnd = hud.state;
+      this.time.delayedCall(hud.state === 'won' ? 600 : 900, () => this.showEnd(hud.state === 'won'));
+    }
+  }
+
+  private showEnd(won: boolean) {
+    const [title, color] = won ? ['Level clear!', '#ffd34d'] : ['You were defeated', '#ff6b6b'];
+    this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.55).setOrigin(0);
+    this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 24, title, { fontSize: '56px', color, fontStyle: 'bold' }).setOrigin(0.5).setStroke('#000', 7);
+    this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 40, 'Enter: play again  ·  Esc: title screen', { fontSize: '22px', color: '#ffffff' }).setOrigin(0.5);
+  }
+}
