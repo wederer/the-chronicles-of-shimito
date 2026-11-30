@@ -24,6 +24,7 @@ export class GameScene extends Phaser.Scene {
   private start: GameStart = {};
   private view!: LevelView;
   private spawn = { x: 0, y: 0 };
+  private tileSize = 20;
   /** Shown by the HUD for a few seconds, e.g. after the level file changed. */
   notice: { text: string; until: number } | null = null;
   private player!: Player;
@@ -62,6 +63,7 @@ export class GameScene extends Phaser.Scene {
 
     const { width, height } = levelSize(level);
     const T = level.tileSize;
+    this.tileSize = T;
     // No floor at the bottom of the world: falling into a pit leaves the level (see checkFallOut).
     this.physics.world.setBounds(0, 0, width, height).setBoundsCollision(true, true, true, false);
     this.cameras.main.setBounds(0, 0, width, height).setZoom(ZOOM);
@@ -183,6 +185,14 @@ export class GameScene extends Phaser.Scene {
       const target = tree.getBounds().contains(c.x, c.y) ? TREES.frontAlphaBehind : TREES.frontAlpha;
       tree.setAlpha(Phaser.Math.Linear(tree.alpha, target, Math.min(1, deltaMs / 80)));
     }
+  }
+
+  /** Where the player is, for bug reports (see src/report). */
+  reportContext() {
+    const c = this.player.body.center;
+    const T = this.tileSize;
+    const left = (this.enemies.getChildren() as Enemy[]).filter((e) => !e.dead).length;
+    return `${this.start.levelKey}, player at cell [${Math.floor(c.x / T)}, ${Math.floor(c.y / T)}], ${this.player.hp} hearts, ${left} enemies left, ${this.state}`;
   }
 
   /** What the HUD shows; read by UIScene every frame. */

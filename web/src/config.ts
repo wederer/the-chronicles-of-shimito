@@ -95,4 +95,6 @@ export const TREES = {
   frontAlpha: 0.85, // slightly see-through so nothing important is fully hidden
   frontAlphaBehind: 0.45, // while the beaver is behind a foreground tree
 };
+/** In-game "report a bug or idea" (src/report): issues go to this GitHub repo. */
+export const REPORT = { repo: 'wederer/the-chronicles-of-shimito', maxTitle: 120, maxDescription: 1500 };
 export const CLOUD_DRIFT = 6.7; // px/s, original: 1 px per 30 repaints at 5 ms
