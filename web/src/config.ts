@@ -45,10 +45,11 @@ export const SWORD = {
 
 export const DASH = {
   speed: 800, // px/s, twice the run speed
-  durationMs: 220, // ~176 px
+  durationMs: 220, // ~176 px, in any of 8 directions (diagonals ~125 px on each axis)
   cooldownMs: 700,
   damage: 1, // enemies you dash through take a hit (knocked behind you); you can't be hurt while dashing
   graceMs: 150, // still invulnerable briefly after the dash, so you don't run into what you just passed
+  exitVerticalSpeed: 250, // px/s kept vertically after an up/down dash (up: a little extra lift)
 };
 
 export type EnemyKind = 'purple' | 'black';

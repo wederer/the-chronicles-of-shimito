@@ -14,6 +14,7 @@
 # --- Web build ---
 web/node_modules/
 web/dist/
+web/level-previews/
 
 # --- System / editor ---
 .DS_Store

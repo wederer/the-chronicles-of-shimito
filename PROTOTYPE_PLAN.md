@@ -230,8 +230,39 @@ overlay toggle (the old xvel/yvel/isGround HUD), deploy.
 - **Cooldown bars** under the feet: white for the dash, blue for the sword, shown only while
   recharging.
 
-**Optional – In-browser level editor**: port the old "editor mode" (drag to draw rectangles,
-Backspace removes the last one) with export/import as JSON. That fixes the original save/load bug.
+**Play-test round 2** ✅ done
+- **Dash in 8 directions**: Shift dashes toward the held direction (A/D or ←/→ plus W/S or
+  ↑/↓, diagonals included). With nothing held it goes the way you face; on the ground a downward
+  input is ignored. It still lasts 220 ms at 800 px/s (~180 px straight, ~130 px per axis
+  diagonally) and stops at walls, ceilings and the ground. Afterwards you keep running speed
+  sideways and 250 px/s vertically. An upward dash counts as your one air dash. The dash art is
+  drawn by a separate sprite rotated to the dash direction, so the player's hitbox never rotates.
+- **Bug fix, shuriken through walls**: standing against a wall, the shuriken spawned partly inside
+  it, and Arcade treats a body that starts embedded as not colliding, so it flew through. Now the
+  line from the thrower's centre to the shuriken's far edge is checked against all platforms; if
+  it hits one, the shuriken sticks in that wall right away. This also applies to enemy throws.
+- **Bug fix, sword through walls**: the sword's damage area is a plain rectangle, so it hit
+  enemies (and knocked away shurikens) on the other side of a pillar or through a platform. Now
+  it only hits where the beaver has a clear line from its centre (the centre and corners of the
+  overlap are checked). Low obstacles like the 24 px block or a box edge don't block the blade.
+
+**Tile levels and level editor** ✅ done (IDEAS C1 + C2, done as our own format instead of Tiled)
+- Levels are a **20 px tile grid** stored as ASCII rows in the level JSON (`.` air, `#` earth,
+  `=` wood), plus a short list of enemies and trees placed on grid cells. Level 1 was converted
+  to 116 × 30 tiles with the same layout (platforms snapped to the grid).
+- One text file is the source of truth for people, the editor and AI tools. `format.ts` validates
+  it (unknown keys, bad tiles, entities inside walls, patrols over gaps) and defines a canonical
+  layout with one entity per line, so diffs stay readable.
+- Tiles are drawn into one canvas texture in the style of the original art; for physics, solid
+  tiles are merged into as few rectangles as possible (level 1: 10 bodies).
+- **Editor** (E in the game, dev server only): paint tiles, place/move/delete the player start,
+  enemies, patrol ends and trees, undo/redo, resize, play from the start or from the cursor. Each
+  change is saved to the file through a small Vite dev-server endpoint.
+- **Live reload**: when the file changes on disk (hand edit, tool), the running game or editor
+  reloads the level without a page reload. A broken file keeps the last good version.
+- **Pits** now exist: falling out of the level costs a heart and respawns at the start.
+- `npm run levels check | map | format | render` for the command line; the build fails on level
+  errors. Details: `web/LEVELS.md`.
 
 **Stretch (from `Ideen.txt`)**: grappling hook (raycast to a platform + rope constraint),
 summon a wood block (temporary platform), walk on water (a water zone that holds you while

@@ -5,6 +5,8 @@ import { PreloadScene } from './scenes/PreloadScene';
 import { GameScene } from './scenes/GameScene';
 import { TitleScene } from './scenes/TitleScene';
 import { UIScene } from './scenes/UIScene';
+import { EditorScene } from './scenes/EditorScene';
+import { EditorHUDScene } from './scenes/EditorHUDScene';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -17,7 +19,7 @@ const game = new Phaser.Game({
     default: 'arcade',
     arcade: { gravity: { x: 0, y: PHYSICS.gravity }, fps: PHYSICS.fps, debug: false },
   },
-  scene: [BootScene, PreloadScene, TitleScene, GameScene, UIScene],
+  scene: [BootScene, PreloadScene, TitleScene, GameScene, UIScene, EditorScene, EditorHUDScene],
 });
 
 // Handy for poking at the running game from the browser console during development.

@@ -6,7 +6,10 @@ export type PlayerInput = { left: boolean; right: boolean; jump: boolean };
 
 // Hitbox inside the 191x137 hi-res frame (torso + head, without tail and headband ends),
 // for the right-facing art. When facing left the art is mirrored, so the offset is mirrored too.
-const BODY: BodyBox = { width: 50, height: 95, offsetX: 52, offsetY: 42 };
+export const BODY: BodyBox = { width: 50, height: 95, offsetX: 52, offsetY: 42 };
+// The dash frames share the 191x137 canvas, with the torso at the hitbox centre (see
+// prepare-assets.sh). The dash effect sprite rotates around that point.
+const DASH_PIVOT = { x: (BODY.offsetX + BODY.width / 2) / 191, y: (BODY.offsetY + BODY.height / 2) / 137 };
 
 /**
  * The beaver. Movement started as a port of the Java PhysicsThread and is now tuned to be snappy:
@@ -35,8 +38,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private slashCooldownMs = 0;
   private dashMs = 0; // time left in the current dash
   private dashCooldownMs = 0;
-  private dashDir: 1 | -1 = 1;
+  private dashDir = new Phaser.Math.Vector2(1, 0); // unit vector of the current or last dash
   private airDashUsed = false;
+  // The dash art is a horizontal streak; for up/down/diagonal dashes it is drawn rotated by a
+  // separate sprite, so the player's own sprite (and its hitbox offsets) never rotate.
+  private readonly dashFx: Phaser.GameObjects.Sprite;
 
   constructor(scene: Phaser.Scene, feetX: number, feetY: number) {
     super(scene, 0, 0, 'biber-walk2');
@@ -46,6 +52,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.body.setMaxVelocityY(PLAYER.maxFallSpeed);
     applyFacing(this, BODY, this.facingLeft);
     this.placeFeetAt(feetX, feetY);
+
+    this.dashFx = scene.add.sprite(0, 0, 'dash1').setOrigin(DASH_PIVOT.x, DASH_PIVOT.y).setVisible(false);
+    // Position the effect after physics has moved the body this frame, so it never lags behind.
+    const sync = () => this.syncDashFx();
+    scene.events.on(Phaser.Scenes.Events.POST_UPDATE, sync);
+    this.once(Phaser.GameObjects.Events.DESTROY, () => {
+      scene.events.off(Phaser.Scenes.Events.POST_UPDATE, sync);
+      this.dashFx.destroy();
+    });
   }
 
   /** Moves the sprite so the hitbox stands with its bottom centre at (x, y). */
@@ -67,8 +82,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return this.dashMs > 0;
   }
 
-  /** Direction of the current or last dash. */
-  get dashDirection() {
+  /** Unit vector of the current or last dash. */
+  get dashDirection(): Readonly<Phaser.Math.Vector2> {
     return this.dashDir;
   }
 
@@ -112,20 +127,38 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return new Phaser.Geom.Rectangle(x, c.y + r.y, r.width, r.height);
   }
 
-  /** Dashes in `dir` (or the facing direction when 0). One dash per jump. Returns false if not possible. */
-  startDash(dir: -1 | 0 | 1): boolean {
+  /**
+   * Dashes in the held direction (x/y each -1, 0 or 1; 8 directions). With no direction held it
+   * dashes the way the beaver faces; on the ground a downward component is ignored. One dash per
+   * time in the air (a dash that goes up counts as that). Returns false if not possible.
+   */
+  startDash(x: number, y: number): boolean {
     if (this.busy || this.dashCooldownMs > 0 || this.airDashUsed) return false;
-    this.dashDir = dir === 0 ? (this.facingLeft ? -1 : 1) : dir;
-    this.setFacing(this.dashDir < 0);
+    if (this.onGround && y > 0) y = 0;
+    if (x === 0 && y === 0) x = this.facingLeft ? -1 : 1;
+    this.dashDir.set(x, y).normalize();
+    if (x !== 0) this.setFacing(x < 0);
     this.dashMs = DASH.durationMs;
     this.dashCooldownMs = DASH.durationMs + DASH.cooldownMs;
-    if (!this.onGround) this.airDashUsed = true;
+    if (!this.onGround || y < 0) this.airDashUsed = true;
     this.attackId++;
+    // A dash cancels the jump in progress; jumping again needs a fresh press after the dash.
     this.jumping = false;
+    this.coyoteMs = 0;
+    this.jumpBufferMs = 0;
+    this.jumpWasDown = true;
     this.body.setAllowGravity(false);
-    this.body.setVelocity(this.dashDir * DASH.speed, 0);
-    this.anims.timeScale = 1;
-    this.play('biber-dash');
+    this.body.setVelocity(this.dashDir.x * DASH.speed, this.dashDir.y * DASH.speed);
+
+    this.anims.stop();
+    this.setVisible(false);
+    this.dashFx
+      .setVisible(true)
+      .setFlipX(this.facingLeft)
+      // The art points right (left when flipped); rotate it onto the dash direction.
+      .setRotation(Math.atan2(this.dashDir.y, this.dashDir.x) - (this.facingLeft ? Math.PI : 0))
+      .play('biber-dash');
+    this.syncDashFx();
     return true;
   }
 
@@ -133,8 +166,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.dashMs = 0;
     this.body.setAllowGravity(true);
     this.invulnerableMs = Math.max(this.invulnerableMs, DASH.graceMs);
-    // Leave the dash at full running speed rather than stopping dead.
-    this.body.setVelocityX(this.dashDir * PLAYER.maxRunSpeed);
+    // Leave the dash at running speed (and a little vertical speed) rather than stopping dead.
+    this.body.setVelocity(this.dashDir.x * PLAYER.maxRunSpeed, this.dashDir.y * DASH.exitVerticalSpeed);
+    this.dashFx.stop().setVisible(false);
+    this.setVisible(true);
+  }
+
+  private syncDashFx() {
+    if (this.dashFx.visible) this.dashFx.setPosition(this.body.center.x, this.body.center.y);
   }
 
   /** Takes damage unless invulnerable. Returns true if the hit landed. */
@@ -151,6 +190,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.invulnerableMs = PLAYER.invulnerableMs;
     }
     return true;
+  }
+
+  /** Fell out of the level: costs a heart even while invulnerable. Returns true if it was the last. */
+  fallOut(): boolean {
+    this.hp = Math.max(0, this.hp - 1);
+    flashHit(this);
+    if (this.hp === 0) this.die();
+    else this.invulnerableMs = PLAYER.invulnerableMs;
+    return this.dead;
   }
 
   private die() {
@@ -176,12 +224,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (onGround) this.airDashUsed = false;
     if (!this.dead) this.setAlpha(this.invulnerableMs > 0 && Math.floor(this.invulnerableMs / 80) % 2 ? 0.3 : 1);
 
-    // --- Dash: fixed horizontal speed, no gravity, until it runs out or hits a wall. ---
+    // --- Dash: fixed velocity, no gravity, until it runs out or runs into something. ---
     if (this.dashing) {
       this.dashMs = Math.max(0, this.dashMs - deltaMs);
-      const hitWall = this.dashDir > 0 ? body.blocked.right : body.blocked.left;
-      if (this.dashMs === 0 || hitWall || this.dead) this.endDash();
-      else body.setVelocity(this.dashDir * DASH.speed, 0);
+      const d = this.dashDir;
+      const b = body.blocked;
+      const hit = (d.x > 0 && b.right) || (d.x < 0 && b.left) || (d.y < 0 && b.up) || (d.y > 0 && b.down);
+      if (this.dashMs === 0 || hit || this.dead) this.endDash();
+      else body.setVelocity(d.x * DASH.speed, d.y * DASH.speed);
       this.wasOnGround = onGround;
       return null;
     }

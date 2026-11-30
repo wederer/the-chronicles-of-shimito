@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "assets": "bash scripts/prepare-assets.sh"
+    "assets": "bash scripts/prepare-assets.sh",
+    "levels": "node --disable-warning=ExperimentalWarning scripts/levels.ts"
   },
   "dependencies": {
     "phaser": "3.90.0"

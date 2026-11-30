@@ -10,6 +10,7 @@ export class UIScene extends Phaser.Scene {
   private hearts: Phaser.GameObjects.Text[] = [];
   private enemyCount!: Phaser.GameObjects.Text;
   private debugText!: Phaser.GameObjects.Text;
+  private noticeText!: Phaser.GameObjects.Text;
   private shownEnd: string | null = null;
 
   constructor() {
@@ -24,7 +25,7 @@ export class UIScene extends Phaser.Scene {
     }
     this.enemyCount = this.add.text(20, 58, '', { fontSize: '18px', color: '#ffffff' }).setShadow(1, 1, '#000', 2);
     this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT - 12, 'A/D move · Space jump · Click throw · Right-click/J sword · Shift dash · Enter reset · Esc title · ` debug', {
+      .text(GAME_WIDTH / 2, GAME_HEIGHT - 12, `A/D move · Space jump · Click throw · Right-click/J sword · Shift + direction dash · Enter reset · Esc title · \` debug${import.meta.env.DEV ? ' · E editor' : ''}`, {
         fontSize: '16px',
         color: '#ffffff',
       })
@@ -33,6 +34,7 @@ export class UIScene extends Phaser.Scene {
     this.debugText = this.add
       .text(16, 88, '', { fontFamily: 'monospace', fontSize: '15px', color: '#ffffff', backgroundColor: '#00000088', padding: { x: 6, y: 4 } })
       .setVisible(false);
+    this.noticeText = this.add.text(GAME_WIDTH / 2, 70, '', { fontSize: '22px', color: '#ffd34d', fontStyle: 'bold' }).setOrigin(0.5, 0).setStroke('#000', 5);
   }
 
   update() {
@@ -42,6 +44,7 @@ export class UIScene extends Phaser.Scene {
     this.hearts.forEach((h, i) => h.setColor(i < hud.hp ? '#e8323c' : '#3a3a3a'));
     this.enemyCount.setText(`Ninja beavers left: ${hud.enemiesLeft}`);
     this.debugText.setVisible(hud.debugLines !== null).setText(hud.debugLines ?? []);
+    this.noticeText.setText(game.notice && game.time.now < game.notice.until ? game.notice.text : '');
     if (hud.state !== 'playing' && this.shownEnd !== hud.state) {
       this.shownEnd = hud.state;
       this.time.delayedCall(hud.state === 'won' ? 600 : 900, () => this.showEnd(hud.state === 'won'));

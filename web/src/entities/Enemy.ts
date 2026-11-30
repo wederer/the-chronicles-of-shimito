@@ -3,7 +3,7 @@ import { ENEMY, SHURIKEN, type EnemyKind } from '../config';
 import { applyFacing, flashHit, knockback, placeFeetAt, turn, type BodyBox } from './common';
 
 // Hitbox inside the 107x110 enemy frame (torso + head, without tail and hood tip), right-facing.
-const BODY: BodyBox = { width: 46, height: 92, offsetX: 42, offsetY: 17 };
+export const BODY: BodyBox = { width: 46, height: 92, offsetX: 42, offsetY: 17 };
 
 export type ThrowRequest = { fromX: number; fromY: number; targetX: number; targetY: number };
 
