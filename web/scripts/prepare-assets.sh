@@ -93,6 +93,8 @@ if command -v ffmpeg >/dev/null; then
 else
   cp "$ROOT/Game 0.15/sounds/dash.wav" "$OUT/audio/"
 fi
+# clack.wav (shishi-odoshi on the title screen) is synthesized, see make-clack.sh.
+if command -v ffmpeg >/dev/null; then bash "$(dirname "$0")/make-clack.sh" b "$OUT/audio/clack.wav"; fi
 
 echo "done:"
 ( cd "$OUT" && find . -type f | sort | while read -r f; do

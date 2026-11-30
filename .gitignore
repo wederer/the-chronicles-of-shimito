@@ -15,6 +15,7 @@
 web/node_modules/
 web/dist/
 web/level-previews/
+web/sound-candidates/
 
 # --- System / editor ---
 .DS_Store

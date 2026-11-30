@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import { CLOUD_DRIFT, GAME_HEIGHT, GAME_WIDTH, PARALLAX, TREES, ZOOM } from '../config';
+import { ShishiOdoshi } from '../decor/ShishiOdoshi';
 
 // The title is laid out in canvas pixels (1280x720) so the text stays crisp; the 600 px tall
 // level art is scaled by ZOOM to fill the height, exactly as the game camera does.
 const S = ZOOM;
 const GROUND_Y = 499 * S;
 const PAN_SPEED = 40; // world px/s the background scrolls behind the title
+const SHISHI_X = 1150; // where the shishi-odoshi starts; it scrolls with the ground and wraps around
 
 const CONTROLS = [
   ['A / D', 'move'],
@@ -20,6 +22,7 @@ const CONTROLS = [
 export class TitleScene extends Phaser.Scene {
   private layers: { sprite: Phaser.GameObjects.TileSprite; factor: number; drift: boolean }[] = [];
   private trees: { img: Phaser.GameObjects.Image; x: number }[] = [];
+  private shishi!: ShishiOdoshi;
   private scroll = 0;
   private starting = false;
 
@@ -48,6 +51,12 @@ export class TitleScene extends Phaser.Scene {
     for (const [x, scale, flip] of [[60, 1, false], [330, 0.9, true], [560, 1.1, false], [800, 0.95, true], [1040, 1.05, false], [1260, 0.9, true]] as const) {
       this.addTree(x, scale, flip, 2).setTint(TREES.backTint);
     }
+
+    // The most important feature: a shishi-odoshi, clacking now and then (behind the characters).
+    this.shishi = new ShishiOdoshi(this, SHISHI_X, GROUND_Y + 2, () => {
+      const onScreen = this.shishi.x > -60 && this.shishi.x < GAME_WIDTH + 60;
+      if (onScreen && !this.sound.locked) this.sound.play('clack', { volume: 0.5 });
+    }).setScale(S);
 
     // The hero walks in place while the world scrolls; the purple ninja waits on the right.
     this.add.sprite(250, GROUND_Y - 68 * S + 2, 'biber-walk1').setScale(S).play('biber-walk');
@@ -103,6 +112,8 @@ export class TitleScene extends Phaser.Scene {
     for (const t of this.trees) {
       t.img.x = Phaser.Math.Wrap(t.x - this.scroll * S, -100, span - 100);
     }
+    this.shishi.x = Phaser.Math.Wrap(SHISHI_X - this.scroll * S, -180, GAME_WIDTH + 180);
+    this.shishi.step(delta);
   }
 
   private addTree(x: number, scale: number, flip: boolean, sink: number) {
