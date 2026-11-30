@@ -5,6 +5,7 @@ import { Player, type PlayerInput } from '../entities/Player';
 import { Shuriken } from '../entities/Shuriken';
 import { feetOf, levelSize, patrolOf, solidRects } from '../levels/format';
 import { getLevel, onLevelChanged } from '../levels';
+import type { ReportContext } from '../report/report';
 import { LevelView } from '../levels/LevelView';
 
 export type State = 'playing' | 'lost' | 'won';
@@ -188,11 +189,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Where the player is, for bug reports (see src/report). */
-  reportContext() {
+  reportContext(): ReportContext {
     const c = this.player.body.center;
     const T = this.tileSize;
     const left = (this.enemies.getChildren() as Enemy[]).filter((e) => !e.dead).length;
-    return `${this.start.levelKey}, player at cell [${Math.floor(c.x / T)}, ${Math.floor(c.y / T)}], ${this.player.hp} hearts, ${left} enemies left, ${this.state}`;
+    return {
+      where: `${this.start.levelKey}, player at cell [${Math.floor(c.x / T)}, ${Math.floor(c.y / T)}], ${this.player.hp} hearts, ${left} enemies left, ${this.state}`,
+      cellAt: cellMapper(this.cameras.main, T),
+    };
   }
 
   /** What the HUD shows; read by UIScene every frame. */
@@ -469,4 +473,18 @@ export class GameScene extends Phaser.Scene {
     const arc = this.player.slashHitbox();
     if (arc) this.debugGfx.lineStyle(2, 0xff3030).strokeRectShape(arc);
   }
+}
+
+/**
+ * Maps a canvas/screenshot pixel to the level cell under it, as the camera is right now (the
+ * camera is zoomed, so this goes through its world view).
+ */
+export function cellMapper(cam: Phaser.Cameras.Scene2D.Camera, tileSize: number) {
+  const view = { scrollX: cam.scrollX, scrollY: cam.scrollY }; // frozen: the report is about this frame
+  return (x: number, y: number): [number, number] => {
+    const p = cam.getWorldPoint(x, y);
+    const dx = cam.scrollX - view.scrollX;
+    const dy = cam.scrollY - view.scrollY;
+    return [Math.floor((p.x - dx) / tileSize), Math.floor((p.y - dy) / tileSize)];
+  };
 }
