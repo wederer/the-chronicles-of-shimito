@@ -19,7 +19,8 @@ import {
   type TileChar,
 } from '../levels/format';
 import { LevelView } from '../levels/LevelView';
-import type { GameStart } from './GameScene';
+import { cellMapper, type GameStart } from './GameScene';
+import type { ReportContext } from '../report/report';
 
 export type EditorStart = { levelKey?: string; scrollX?: number; scrollY?: number; level?: LevelData; notice?: string };
 
@@ -171,6 +172,11 @@ export class EditorScene extends Phaser.Scene {
       canUndo: (history.get(this.key)?.undo.length ?? 0) > 0,
       notice: this.notice && this.time.now < this.notice.until ? this.notice.text : null,
     };
+  }
+
+  /** Where the editor is, for bug reports (see src/report). */
+  reportContext(): ReportContext {
+    return { where: `level editor, ${this.key}`, cellAt: cellMapper(this.cameras.main, this.level.tileSize) };
   }
 
   /** Grows (positive) or shrinks the level: columns at the right edge, rows at the top. */

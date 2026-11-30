@@ -65,4 +65,17 @@ Players report from inside the game (`web/src/report/`). Such issues have:
   they are not part of the game;
 - a collapsed "Game info" section: the commit the game was built from, where it happened (for
   example `level1, player at cell [56, 24], ...`, matching `npm run levels map`), the browser and
-  the window size.
+  the window size. Newer reports also list which level cells the screenshot shows and which cells
+  each mark covers ("Marked on the screenshot: ellipse around [51–53, 23–25]; note ... at [55, 21]").
+  Those marks show where the problem is; the player's cell is only where the player stood.
+
+Images pasted into issues live outside the repository (`github.com/user-attachments/...`), which
+cloud sessions cannot open. For issues labeled `claude`, `.github/workflows/issue-assets.yml`
+copies them into the branch `issue-assets` as `issue-<number>/1.png` etc., with an index in
+`issue-<number>/README.md`:
+
+```bash
+git fetch origin issue-assets
+git show origin/issue-assets:issue-12/README.md
+git show origin/issue-assets:issue-12/1.png > /tmp/issue-12-1.png   # then look at it
+```

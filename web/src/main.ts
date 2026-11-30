@@ -28,9 +28,9 @@ const game = new Phaser.Game({
 installReporter(game, () => {
   const scenes = game.scene;
   if (scenes.isActive('Game')) return (scenes.getScene('Game') as GameScene).reportContext();
-  if (scenes.isActive('Editor')) return `level editor, ${(scenes.getScene('Editor') as EditorScene).hudState().key}`;
-  if (scenes.isActive('Title')) return 'title screen';
-  return scenes.getScenes(true).map((s) => s.sys.settings.key).join(', ') || 'loading';
+  if (scenes.isActive('Editor')) return (scenes.getScene('Editor') as EditorScene).reportContext();
+  if (scenes.isActive('Title')) return { where: 'title screen' };
+  return { where: scenes.getScenes(true).map((s) => s.sys.settings.key).join(', ') || 'loading' };
 });
 
 // Handy for poking at the running game from the browser console during development.

@@ -15,16 +15,22 @@ import { REPORT_CSS } from './style';
 
 type Shape = { type: 'ellipse'; x0: number; y0: number; x1: number; y1: number } | { type: 'text'; x: number; y: number; text: string };
 type Kind = 'bug' | 'idea';
+/**
+ * Where the report was made. `cellAt` maps a screenshot pixel to a level cell (when a level is on
+ * screen), so the issue can say in text which cells the marks point at: tools that cannot open
+ * the image (like the nightly Claude routine) still know where to look.
+ */
+export type ReportContext = { where: string; cellAt?: (x: number, y: number) => [number, number] };
 
 const INK = '#ff2d2d';
 const TEXT_PX = 34; // annotation text size in screenshot pixels
 
 let game: Phaser.Game | null = null;
-let describeContext: () => string = () => '';
+let describeContext: () => ReportContext = () => ({ where: '' });
 let isOpen = false;
 
 /** Call once at startup: B (or F8) opens the report form from anywhere. */
-export function installReporter(g: Phaser.Game, context: () => string) {
+export function installReporter(g: Phaser.Game, context: () => ReportContext) {
   game = g;
   describeContext = context;
   window.addEventListener('keydown', (e) => {
@@ -76,7 +82,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
   return node;
 }
 
-function showForm(snapshot: HTMLImageElement, where: string, onClose: () => void) {
+function showForm(snapshot: HTMLImageElement, where: ReportContext, onClose: () => void) {
   if (!document.getElementById('rp-style')) document.head.append(el('style', { id: 'rp-style', textContent: REPORT_CSS }));
 
   let kind: Kind = 'bug';
@@ -170,7 +176,7 @@ function showForm(snapshot: HTMLImageElement, where: string, onClose: () => void
       );
       return;
     }
-    window.open(issueUrl(kind, title.value.trim(), description.value.trim(), attach.checked, where), '_blank', 'noopener');
+    window.open(issueUrl(kind, title.value.trim(), description.value.trim(), attach.checked ? { shapes, width: canvas.width, height: canvas.height } : null, where), '_blank', 'noopener');
     setStep('done', 'Thanks! Finish and submit the issue in the GitHub tab. You need to be logged in to GitHub.');
   };
   title.oninput = () => title.classList.remove('rp-invalid');
@@ -308,7 +314,22 @@ async function copyOrDownload(canvas: HTMLCanvasElement): Promise<boolean> {
 }
 
 /** The prefilled "new issue" link. Only title and body: those work for every GitHub user. */
-function issueUrl(kind: Kind, title: string, description: string, withScreenshot: boolean, where: string) {
+/** "Game info" lines that put the screenshot and its marks on the level grid. */
+function markLines(shot: { shapes: Shape[]; width: number; height: number }, cellAt: NonNullable<ReportContext['cellAt']>) {
+  const range = (x0: number, y0: number, x1: number, y1: number) => {
+    const [c0, r0] = cellAt(Math.min(x0, x1), Math.min(y0, y1));
+    const [c1, r1] = cellAt(Math.max(x0, x1), Math.max(y0, y1));
+    const span = (a: number, b: number) => (a === b ? `${a}` : `${a}–${b}`);
+    return `[${span(c0, c1)}, ${span(r0, r1)}]`;
+  };
+  const lines = [`- Screenshot shows level cells ${range(0, 0, shot.width - 1, shot.height - 1)}`];
+  const marks = shot.shapes.map((s) => (s.type === 'ellipse' ? `ellipse around ${range(s.x0, s.y0, s.x1, s.y1)}` : `note "${s.text}" at [${cellAt(s.x, s.y).join(', ')}]`));
+  if (marks.length) lines.push(`- Marked on the screenshot (level cells, as in \`npm run levels map\`): ${marks.join('; ')}`);
+  return lines;
+}
+
+function issueUrl(kind: Kind, title: string, description: string, shot: { shapes: Shape[]; width: number; height: number } | null, ctx: ReportContext) {
+  const withScreenshot = shot !== null;
   const version = `${__APP_VERSION__} (built ${__BUILD_DATE__}${import.meta.env.DEV ? ', dev server with local changes' : ''})`;
   const body = [
     description || '_No description._',
@@ -317,7 +338,8 @@ function issueUrl(kind: Kind, title: string, description: string, withScreenshot
     '<details><summary>Game info</summary>',
     '',
     `- Version: ${version}`,
-    `- Where: ${where}`,
+    `- Where: ${ctx.where}`,
+    ...(shot && ctx.cellAt ? markLines(shot, ctx.cellAt) : []),
     `- Browser: ${navigator.userAgent}`,
     `- Window: ${window.innerWidth}×${window.innerHeight}`,
     '</details>',
