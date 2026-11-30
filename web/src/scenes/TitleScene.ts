@@ -12,7 +12,7 @@ const CONTROLS = [
   ['Space', 'jump (hold for higher)'],
   ['Left click', 'throw shuriken'],
   ['Right click / J', 'sword'],
-  ['Shift', 'dash'],
+  ['Shift', 'dash (toward WASD / arrows)'],
   ['Esc', 'back to this screen'],
 ];
 

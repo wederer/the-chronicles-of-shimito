@@ -1,44 +1,43 @@
 import Phaser from 'phaser';
-import { CLOUD_DRIFT, DASH, ENEMY, GAME_HEIGHT, GAME_WIDTH, PARALLAX, SHURIKEN, SWORD, TREES, VIEW_HEIGHT, VIEW_WIDTH, ZOOM, type EnemyKind } from '../config';
+import { DASH, ENEMY, SHURIKEN, SWORD, TREES, VIEW_HEIGHT, ZOOM } from '../config';
 import { Enemy } from '../entities/Enemy';
 import { Player, type PlayerInput } from '../entities/Player';
 import { Shuriken } from '../entities/Shuriken';
-import level1 from '../levels/level1.json';
+import { feetOf, levelSize, patrolOf, solidRects } from '../levels/format';
+import { getLevel, onLevelChanged } from '../levels';
+import { LevelView } from '../levels/LevelView';
 
-type Layer = { sprite: Phaser.GameObjects.TileSprite; factor: number; drift: boolean };
-type Platform = { x: number; y: number; width: number; height: number; hidden?: boolean };
-type EnemySpawn = { kind: EnemyKind; x: number; y: number; patrol: [number, number] };
-type Tree = { x: number; scale?: number; flip?: boolean };
 export type State = 'playing' | 'lost' | 'won';
+/** Scene data: which level, and optionally where to start instead of the level's player start. */
+export type GameStart = { levelKey?: string; spawn?: { x: number; y: number }; notice?: string };
 
-const GROUND_Y = 499; // top of the grass strip in the original bg3 art
 const ENEMY_SHURIKEN_TINT = 0xff8080;
-// With the camera zoomed, a screen-fixed (scrollFactor 0) object at this position fills the view.
-const VIEW_X = GAME_WIDTH / 2 - VIEW_WIDTH / 2;
-const VIEW_Y = GAME_HEIGHT / 2 - VIEW_HEIGHT / 2;
 // Cooldown bars under the feet.
 const BAR = { width: 44, height: 4, gap: 3, dashColor: 0xffffff, slashColor: 0x3fa9ff };
 
 /**
- * Level 1: run and jump (M1), throw shurikens (M2), fight ninja beavers (M3), sword and dash (M4).
- * Enter resets the player (or restarts after winning/losing), Esc returns to the title screen,
- * backtick toggles the debug overlay. The HUD lives in UIScene.
+ * A level: run and jump, throw shurikens, fight ninja beavers, sword and dash. Enter resets the
+ * player (or restarts after winning/losing), Esc returns to the title screen, backtick toggles the
+ * debug overlay, E opens the level editor (dev builds). The HUD lives in UIScene.
  */
 export class GameScene extends Phaser.Scene {
-  private layers: Layer[] = [];
-  private cloudOffset = 0;
+  private start: GameStart = {};
+  private view!: LevelView;
+  private spawn = { x: 0, y: 0 };
+  /** Shown by the HUD for a few seconds, e.g. after the level file changed. */
+  notice: { text: string; until: number } | null = null;
   private player!: Player;
   private enemies!: Phaser.Physics.Arcade.Group;
   private playerShurikens!: Phaser.Physics.Arcade.Group;
   private enemyShurikens!: Phaser.Physics.Arcade.Group;
+  private solids: Phaser.Geom.Rectangle[] = []; // platform rectangles, for spawn checks
   private lastThrowAt = -Infinity;
   private state: State = 'playing';
-  private keys!: Record<'left' | 'right' | 'a' | 'd' | 'space' | 'w' | 'up', Phaser.Input.Keyboard.Key>;
+  private keys!: Record<'left' | 'right' | 'a' | 'd' | 'space' | 'w' | 'up' | 's' | 'down', Phaser.Input.Keyboard.Key>;
   // Enemies already hit by the current slash/dash (each attack hits an enemy at most once).
   private struck = new Set<Enemy>();
   private struckAttackId = -1;
   private cooldownGfx!: Phaser.GameObjects.Graphics;
-  private frontTrees: Phaser.GameObjects.Image[] = [];
   private debugGfx!: Phaser.GameObjects.Graphics;
   private debugOn = false;
 
@@ -46,46 +45,50 @@ export class GameScene extends Phaser.Scene {
     super('Game');
   }
 
-  create() {
+  create(data: GameStart) {
     // The scene instance is reused on restart, so reset per-run state here.
-    this.layers = [];
-    this.frontTrees = [];
+    this.start = { levelKey: data.levelKey ?? 'level1', spawn: data.spawn };
+    const { level, issues } = getLevel(this.start.levelKey!);
+    this.notice = issues.some((i) => i.severity === 'error')
+      ? { text: 'Level file has errors (see console); showing the last good version', until: Infinity }
+      : data.notice
+        ? { text: data.notice, until: this.time.now + 2000 }
+        : null;
+    this.solids = [];
     this.struck.clear();
     this.struckAttackId = -1;
     this.lastThrowAt = -Infinity;
     this.state = 'playing';
 
-    const { width, height } = level1;
-    this.physics.world.setBounds(0, 0, width, height);
+    const { width, height } = levelSize(level);
+    const T = level.tileSize;
+    // No floor at the bottom of the world: falling into a pit leaves the level (see checkFallOut).
+    this.physics.world.setBounds(0, 0, width, height).setBoundsCollision(true, true, true, false);
     this.cameras.main.setBounds(0, 0, width, height).setZoom(ZOOM);
 
-    // Background layers: fixed to the screen, scrolled through tilePosition for parallax.
-    this.add.image(VIEW_X, VIEW_Y, 'level1-bg1').setOrigin(0).setScrollFactor(0);
-    this.addLayer('level1-bg2', PARALLAX.bg2, VIEW_HEIGHT);
-    this.addLayer('level1-bg3', PARALLAX.bg3, GROUND_Y);
-    this.addLayer('level1-bg4', PARALLAX.bg4, VIEW_HEIGHT, true);
-    this.add.tileSprite(0, GROUND_Y, width, height - GROUND_Y, 'level1-ground').setOrigin(0);
+    // Backgrounds, trees and the drawn tile grid.
+    this.view = new LevelView(this, level);
 
-    // Most trees stand behind everything, dimmed for depth.
-    for (const t of level1.trees.back as Tree[]) this.addTree(t, GROUND_Y + 2).setTint(TREES.backTint);
-
-    // Platforms: static bodies from the level JSON (same rectangle model as the Java Level).
+    // Solid tiles, merged into rectangles: static bodies, and the shapes for line-of-sight checks.
     const platforms = this.physics.add.staticGroup();
-    const platformGfx = this.add.graphics();
-    for (const p of level1.platforms as Platform[]) {
-      platforms.add(this.add.zone(p.x + p.width / 2, p.y + p.height / 2, p.width, p.height));
-      if (!p.hidden) drawPlatform(platformGfx, p);
+    for (const r of solidRects(level)) {
+      const rect = new Phaser.Geom.Rectangle(r.col * T, r.row * T, r.cols * T, r.rows * T);
+      platforms.add(this.add.zone(rect.centerX, rect.centerY, rect.width, rect.height));
+      this.solids.push(rect);
     }
 
     this.enemies = this.physics.add.group();
-    for (const e of level1.enemies as EnemySpawn[]) {
-      const enemy = new Enemy(this, e.kind, e.patrol);
+    for (const e of level.enemies) {
+      const [from, to] = patrolOf(level, e);
+      const enemy = new Enemy(this, e.kind, [(from + 0.5) * T, (to + 0.5) * T]);
       this.enemies.add(enemy);
-      enemy.setup(e.x, e.y);
+      const feet = feetOf(level, e.at);
+      enemy.setup(feet.x, feet.y);
     }
     this.physics.add.collider(this.enemies, platforms);
 
-    this.player = new Player(this, level1.playerStart.x, level1.playerStart.y);
+    this.spawn = this.start.spawn ?? feetOf(level, level.player);
+    this.player = new Player(this, this.spawn.x, this.spawn.y);
     this.player.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, platforms);
 
@@ -103,11 +106,6 @@ export class GameScene extends Phaser.Scene {
       else if (pointer.rightButtonDown()) this.slash(this.cameras.main.getWorldPoint(pointer.x, pointer.y).x);
     });
 
-    // A few trees stand in front of the characters, their roots a little below the grass line.
-    for (const t of level1.trees.front as Tree[]) {
-      this.frontTrees.push(this.addTree(t, GROUND_Y + 14).setAlpha(TREES.frontAlpha).setDepth(5));
-    }
-
     this.cooldownGfx = this.add.graphics().setDepth(6);
     this.debugGfx = this.add.graphics().setDepth(9);
 
@@ -115,21 +113,35 @@ export class GameScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.startFollow(this.player, false, 0.15, 0.15);
     cam.fadeIn(300);
-    cam.setDeadzone(60, VIEW_HEIGHT);
+    cam.setDeadzone(60, VIEW_HEIGHT / 3); // vertical follow only matters in levels taller than the view
 
     this.scene.launch('UI'); // (re)starts the HUD on top of this scene
 
     const kb = this.input.keyboard!;
-    this.keys = kb.addKeys({ left: 'LEFT', right: 'RIGHT', a: 'A', d: 'D', space: 'SPACE', w: 'W', up: 'UP' }) as typeof this.keys;
+    this.keys = kb.addKeys({ left: 'LEFT', right: 'RIGHT', a: 'A', d: 'D', space: 'SPACE', w: 'W', up: 'UP', s: 'S', down: 'DOWN' }) as typeof this.keys;
     kb.on('keydown-ENTER', () => {
-      if (this.state === 'playing') this.player.placeFeetAt(level1.playerStart.x, level1.playerStart.y);
-      else this.scene.restart();
+      if (this.state === 'playing') this.player.placeFeetAt(this.spawn.x, this.spawn.y);
+      else this.scene.restart(this.start);
     });
     kb.on('keydown-ESC', () => {
       this.scene.stop('UI');
       this.scene.start('Title');
     });
     kb.on('keydown-BACKTICK', () => this.setDebug(!this.debugOn));
+    if (import.meta.env.DEV) {
+      kb.on('keydown-E', () => {
+        this.scene.stop('UI');
+        const cam = this.cameras.main;
+        this.scene.start('Editor', { levelKey: this.start.levelKey, scrollX: cam.scrollX, scrollY: cam.scrollY });
+      });
+    }
+
+    // The level file changed on disk (editor save, hand edit, tool): start this level over.
+    const off = onLevelChanged((key) => {
+      if (key !== this.start.levelKey) return;
+      this.scene.restart({ ...this.start, notice: 'Level file changed: reloaded' });
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
     kb.on('keydown-J', () => this.slash());
     kb.on('keydown-SHIFT', () => this.dash());
 
@@ -152,15 +164,12 @@ export class GameScene extends Phaser.Scene {
     for (const enemy of this.enemies.getChildren() as Enemy[]) {
       const req = enemy.step(time, delta, target);
       if (req) {
-        this.spawnShuriken(this.enemyShurikens, req.fromX, req.fromY, req.targetX, req.targetY, ENEMY.shurikenSpeed)?.setTint(ENEMY_SHURIKEN_TINT);
+        this.spawnShuriken(this.enemyShurikens, enemy.body.center, req.fromX, req.fromY, req.targetX, req.targetY, ENEMY.shurikenSpeed)?.setTint(ENEMY_SHURIKEN_TINT);
       }
     }
 
-    const scrollX = this.cameras.main.scrollX;
-    this.cloudOffset += CLOUD_DRIFT * (delta / 1000);
-    for (const { sprite, factor, drift } of this.layers) {
-      sprite.tilePositionX = scrollX * factor + (drift ? this.cloudOffset : 0);
-    }
+    this.checkFallOut();
+    this.view.update(this.cameras.main.scrollX, delta);
 
     this.drawCooldowns();
     this.fadeFrontTrees(delta);
@@ -170,7 +179,7 @@ export class GameScene extends Phaser.Scene {
   /** Foreground trees turn see-through while the beaver is behind one. */
   private fadeFrontTrees(deltaMs: number) {
     const c = this.player.body.center;
-    for (const tree of this.frontTrees) {
+    for (const tree of this.view.frontTrees) {
       const target = tree.getBounds().contains(c.x, c.y) ? TREES.frontAlphaBehind : TREES.frontAlpha;
       tree.setAlpha(Phaser.Math.Linear(tree.alpha, target, Math.min(1, deltaMs / 80)));
     }
@@ -244,12 +253,17 @@ export class GameScene extends Phaser.Scene {
 
   private dash() {
     if (this.state !== 'playing') return;
+    // Dash toward the held direction: A/D or ←/→ and W/S or ↑/↓, diagonals included.
     const k = this.keys;
-    const dir = (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0);
-    if (this.player.startDash(dir as -1 | 0 | 1)) this.sound.play('dash', { volume: 0.6 });
+    const x = (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0);
+    const y = (k.down.isDown || k.s.isDown ? 1 : 0) - (k.up.isDown || k.w.isDown ? 1 : 0);
+    if (this.player.startDash(x, y)) this.sound.play('dash', { volume: 0.6 });
   }
 
-  /** Sword arc and dash body hit enemies (once per attack); the arc also knocks enemy shurikens away. */
+  /**
+   * Sword arc and dash body hit enemies (once per attack); the arc also knocks enemy shurikens
+   * away. Walls block the sword: only what the beaver has a clear line to gets hit.
+   */
   private resolveMeleeHits() {
     const p = this.player;
     if (p.attackId !== this.struckAttackId) {
@@ -264,12 +278,14 @@ export class GameScene extends Phaser.Scene {
       if (enemy.dead || this.struck.has(enemy)) continue;
       const b = enemy.body;
       const box = new Phaser.Geom.Rectangle(b.x, b.y, b.width, b.height);
-      const bySword = !!arc && Phaser.Geom.Intersects.RectangleToRectangle(arc, box);
+      const bySword = !!arc && this.swordReaches(arc, box);
       const byDash = !bySword && !!dashBox && Phaser.Geom.Intersects.RectangleToRectangle(dashBox, box);
       if (!bySword && !byDash) continue;
       this.struck.add(enemy);
-      // The sword knocks enemies away from you; a dash knocks them back behind you, out of your path.
-      const fromX = bySword ? p.body.center.x : b.center.x + p.dashDirection;
+      // The sword knocks enemies away from you; a sideways dash knocks them back behind you, out of
+      // your path (a straight up/down dash just knocks them away).
+      const dashX = p.dashDirection.x;
+      const fromX = bySword || dashX === 0 ? p.body.center.x : b.center.x + Math.sign(dashX);
       const killed = enemy.hurt(fromX, bySword ? SWORD.damage : DASH.damage);
       this.sound.play('land', { volume: 0.7, rate: 1.4 });
       if (killed) this.onEnemyKilled();
@@ -277,7 +293,7 @@ export class GameScene extends Phaser.Scene {
 
     if (arc) {
       for (const s of this.enemyShurikens.getChildren() as Shuriken[]) {
-        if (s.isFlying && arc.contains(s.x, s.y)) {
+        if (s.isFlying && arc.contains(s.x, s.y) && !this.solidBetween(p.body.center, s)) {
           s.release();
           this.sound.play('land', { volume: 0.5, rate: 2.4 });
         }
@@ -311,10 +327,24 @@ export class GameScene extends Phaser.Scene {
     const target = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
     this.player.faceToward(target.x, SHURIKEN.faceThrowMs);
     const hand = this.player.handPosition(SHURIKEN.handOffset);
-    this.spawnShuriken(this.playerShurikens, hand.x, hand.y, target.x, target.y)?.clearTint();
+    this.spawnShuriken(this.playerShurikens, p.body.center, hand.x, hand.y, target.x, target.y)?.clearTint();
   }
 
-  private spawnShuriken(pool: Phaser.Physics.Arcade.Group, fromX: number, fromY: number, toX: number, toY: number, speed?: number) {
+  /**
+   * Throws a shuriken from (fromX, fromY) toward (toX, toY). `origin` is the thrower's body centre:
+   * if a platform lies between it and the far edge of the shuriken at its spawn point (thrower
+   * standing against a wall), the shuriken sticks into that wall right away. Otherwise it would
+   * spawn partly inside the wall, which Arcade treats as embedded and lets pass straight through.
+   */
+  private spawnShuriken(
+    pool: Phaser.Physics.Arcade.Group,
+    origin: Phaser.Types.Math.Vector2Like,
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    speed?: number,
+  ) {
     let s = pool.get() as Shuriken | null;
     if (!s) {
       // Pool exhausted: recycle a shuriken that is already stuck somewhere.
@@ -323,8 +353,58 @@ export class GameScene extends Phaser.Scene {
       stuck.release();
       s = pool.get() as Shuriken;
     }
-    s.throwAt(fromX, fromY, toX, toY, speed);
+    const dir = new Phaser.Math.Vector2(toX - fromX, toY - fromY).normalize();
+    const radius = (s.width * SHURIKEN.scale) / 2;
+    const hit = this.firstSolidHit(new Phaser.Geom.Line(origin.x, origin.y, fromX + dir.x * radius, fromY + dir.y * radius), origin);
+    if (hit) {
+      // Embed it right at the wall surface, keeping the throw direction.
+      s.stickAt(hit.x - dir.x * radius, hit.y - dir.y * radius, dir.x, dir.y);
+    } else {
+      s.throwAt(fromX, fromY, toX, toY, speed);
+    }
     return s;
+  }
+
+  /**
+   * True if the sword arc touches `box` somewhere the beaver can actually reach: the arc is a
+   * plain rectangle, so without this check it would hit enemies on the other side of a wall.
+   * Samples the centre and corners of the overlap and needs a clear line to at least one.
+   */
+  private swordReaches(arc: Phaser.Geom.Rectangle, box: Phaser.Geom.Rectangle) {
+    if (!Phaser.Geom.Intersects.RectangleToRectangle(arc, box)) return false;
+    const o = Phaser.Geom.Rectangle.Intersection(arc, box);
+    const inset = Math.min(2, o.width / 2, o.height / 2);
+    const samples = [
+      { x: o.centerX, y: o.centerY },
+      { x: o.left + inset, y: o.top + inset },
+      { x: o.right - inset, y: o.top + inset },
+      { x: o.left + inset, y: o.bottom - inset },
+      { x: o.right - inset, y: o.bottom - inset },
+    ];
+    const from = this.player.body.center;
+    return samples.some((pt) => !this.solidBetween(from, pt));
+  }
+
+  /** True if a platform lies on the straight line between two points. */
+  private solidBetween(a: Phaser.Types.Math.Vector2Like, b: Phaser.Types.Math.Vector2Like) {
+    const line = new Phaser.Geom.Line(a.x, a.y, b.x, b.y);
+    return this.solids.some((rect) => Phaser.Geom.Intersects.LineToRectangle(line, rect));
+  }
+
+  /** Nearest point where `line` enters a platform, measured from `from`, or null. */
+  private firstSolidHit(line: Phaser.Geom.Line, from: Phaser.Types.Math.Vector2Like) {
+    let best: Phaser.Math.Vector2 | null = null;
+    let bestDist = Infinity;
+    for (const rect of this.solids) {
+      for (const pt of Phaser.Geom.Intersects.GetLineToRectangle(line, rect)) {
+        const d = Phaser.Math.Distance.Between(from.x, from.y, pt.x, pt.y);
+        if (d < bestDist) {
+          bestDist = d;
+          best = new Phaser.Math.Vector2(pt.x, pt.y);
+        }
+      }
+    }
+    return best;
   }
 
   // --- Cooldowns, layers & debug ---------------------------------------------------------------
@@ -345,17 +425,22 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private addTree(t: Tree, baseY: number) {
-    return this.add
-      .image(t.x, baseY, 'tree')
-      .setOrigin(0.5, 1)
-      .setScale(t.scale ?? 1)
-      .setFlipX(!!t.flip);
-  }
-
-  private addLayer(key: string, factor: number, height: number, drift = false) {
-    const sprite = this.add.tileSprite(VIEW_X, VIEW_Y, VIEW_WIDTH, height, key).setOrigin(0).setScrollFactor(0);
-    this.layers.push({ sprite, factor, drift });
+  /**
+   * Fell into a pit and out of the level: the beaver loses a heart and starts again at the spawn
+   * point; enemies are simply gone.
+   */
+  private checkFallOut() {
+    const bottom = this.physics.world.bounds.bottom;
+    if (this.player.body.top > bottom && !this.player.dead) {
+      if (this.player.fallOut()) this.onPlayerHit();
+      else {
+        this.player.placeFeetAt(this.spawn.x, this.spawn.y);
+        this.cameras.main.flash(200, 0, 0, 0);
+      }
+    }
+    for (const enemy of this.enemies.getChildren() as Enemy[]) {
+      if (!enemy.dead && enemy.body.top > bottom && enemy.hurt(enemy.body.center.x, Infinity)) this.onEnemyKilled();
+    }
   }
 
   private setDebug(on: boolean) {
@@ -370,17 +455,8 @@ export class GameScene extends Phaser.Scene {
   private drawDebug() {
     // Platform outlines, like the white rectangles the Java version drew.
     this.debugGfx.clear().lineStyle(1, 0xffffff, 0.8);
-    for (const p of level1.platforms) this.debugGfx.strokeRect(p.x, p.y, p.width, p.height);
+    for (const r of this.solids) this.debugGfx.strokeRectShape(r);
     const arc = this.player.slashHitbox();
     if (arc) this.debugGfx.lineStyle(2, 0xff3030).strokeRectShape(arc);
   }
-}
-
-/** Grass-topped earth block in the style of the level art (black outline, green top). */
-function drawPlatform(g: Phaser.GameObjects.Graphics, p: Platform) {
-  const grass = Math.min(6, p.height / 3);
-  g.fillStyle(0x6b3a10).fillRect(p.x, p.y, p.width, p.height);
-  g.fillStyle(0x00a800).fillRect(p.x, p.y, p.width, grass);
-  g.lineStyle(3, 0x000000).strokeRect(p.x, p.y, p.width, p.height);
-  g.lineStyle(2, 0x000000).lineBetween(p.x, p.y + grass, p.x + p.width, p.y + grass);
 }

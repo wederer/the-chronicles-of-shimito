@@ -40,16 +40,32 @@ export class Shuriken extends Phaser.Physics.Arcade.Sprite {
   stick() {
     if (this.stuckFor >= 0) return;
     // This runs inside the physics step, before the sprite is synced to its body, so place it
-    // from the body. Push it a little along its travel so it looks embedded in the surface.
-    const body = this.body;
+    // from the body.
+    this.embed(this.body.x + this.body.halfWidth, this.body.y + this.body.halfHeight);
+  }
+
+  /**
+   * Activates a shuriken already stuck in a wall: centre (x, y) touching the surface, `dirX/dirY`
+   * the direction it was thrown. Used when the thrower stands right against a wall.
+   */
+  stickAt(x: number, y: number, dirX: number, dirY: number) {
+    this.enableBody(true, x, y, true, true);
+    this.body.setCircle(this.width / 2);
+    this.flightDir.set(dirX, dirY).normalize();
+    this.setRotation(Math.random() * Math.PI);
+    this.setAlpha(1);
+    this.stuckFor = -1;
+    this.embed(x, y);
+  }
+
+  /** Stops and fixes the shuriken with its centre pushed a little into the surface it hit. */
+  private embed(cx: number, cy: number) {
     const v = this.flightDir;
-    const cx = body.x + body.halfWidth;
-    const cy = body.y + body.halfHeight;
     this.stuckFor = 0;
     this.spin = 0;
-    body.stop();
-    body.enable = false;
-    body.debugShowBody = false; // Arcade still draws debug outlines of disabled bodies
+    this.body.stop();
+    this.body.enable = false;
+    this.body.debugShowBody = false; // Arcade still draws debug outlines of disabled bodies
     this.setPosition(cx + v.x * SHURIKEN.embedPx, cy + v.y * SHURIKEN.embedPx);
   }
 
