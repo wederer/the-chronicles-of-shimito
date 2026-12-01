@@ -24,3 +24,8 @@ make() {
 # Teeth on wood: two quick crunches.
 make gnaw 0.22 "0.4*exp(-60*t)*sin(2*PI*310*t)+if(gte(t,0.1),0.4*exp(-60*(t-0.1))*sin(2*PI*270*(t-0.1)),0)" \
   "bandpass=f=1500:width_type=q:w=1,volume='1.2*exp(-45*mod(t,0.1))':eval=frame"
+# Ninja smoke: a soft thump, then air rushing out.
+make poof 0.6 "0.7*exp(-22*t)*sin(2*PI*(150-120*t)*t)" \
+  "lowpass=f=1800,highpass=f=250,volume='0.9*min(1,t/0.012)*exp(-8*t)':eval=frame"
+# Nothing to summon with: a dull knock.
+make deny 0.15 "0.6*exp(-35*t)*sin(2*PI*120*t)" "lowpass=f=300,volume='0.2*exp(-40*t)':eval=frame"

@@ -101,6 +101,15 @@ export const GNAW = {
   reachY: 30,
   soundMs: 220,
 };
+// Summoned logs (Q): appear at the mouse and cost one wood each.
+export const LOG = {
+  width: 100,
+  height: 24,
+  range: 280, // px from the beaver; farther clicks summon at this distance
+  lifetimeMs: 6000,
+  warnMs: 1200, // blinks this long before it disappears
+  puffs: 9, // smoke balls
+};
 /** In-game "report a bug or idea" (src/report): issues go to this GitHub repo. */
 export const REPORT = { repo: 'wederer/the-chronicles-of-shimito', maxTitle: 120, maxDescription: 1500 };
 export const CLOUD_DRIFT = 6.7; // px/s, original: 1 px per 30 repaints at 5 ms

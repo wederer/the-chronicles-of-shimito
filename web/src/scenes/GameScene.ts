@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { DASH, ENEMY, GNAW, SHURIKEN, SWORD, VIEW_HEIGHT, ZOOM } from '../config';
+import { DASH, ENEMY, GNAW, LOG, SHURIKEN, SWORD, VIEW_HEIGHT, ZOOM } from '../config';
 import { Enemy } from '../entities/Enemy';
 import { GnawTree } from '../entities/GnawTree';
+import { LogPlatform } from '../entities/LogPlatform';
 import { Player, type PlayerInput } from '../entities/Player';
 import { Shuriken } from '../entities/Shuriken';
 import { feetOf, levelSize, patrolOf, solidRects } from '../levels/format';
@@ -35,6 +36,8 @@ export class GameScene extends Phaser.Scene {
   private enemyShurikens!: Phaser.Physics.Arcade.Group;
   private solids: Phaser.Geom.Rectangle[] = []; // platform rectangles, for spawn checks
   private lastThrowAt = -Infinity;
+  private platforms!: Phaser.Physics.Arcade.StaticGroup;
+  private logs: LogPlatform[] = [];
   private trees: GnawTree[] = [];
   private wood = 0;
   private gnawing: GnawTree | null = null;
@@ -67,6 +70,7 @@ export class GameScene extends Phaser.Scene {
     this.struckAttackId = -1;
     this.lastThrowAt = -Infinity;
     this.wood = 0;
+    this.logs = [];
     this.gnawing = null;
     this.state = 'playing';
 
@@ -82,7 +86,7 @@ export class GameScene extends Phaser.Scene {
     this.trees = this.view.gnawTrees.map(({ img, groundY }) => new GnawTree(this, img, groundY));
 
     // Solid tiles, merged into rectangles: static bodies, and the shapes for line-of-sight checks.
-    const platforms = this.physics.add.staticGroup();
+    const platforms = (this.platforms = this.physics.add.staticGroup());
     for (const r of solidRects(level)) {
       const rect = new Phaser.Geom.Rectangle(r.col * T, r.row * T, r.cols * T, r.rows * T);
       platforms.add(this.add.zone(rect.centerX, rect.centerY, rect.width, rect.height));
@@ -155,6 +159,9 @@ export class GameScene extends Phaser.Scene {
       this.scene.restart({ ...this.start, notice: 'Level file changed: reloaded' });
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
+    kb.on('keydown-Q', (e: KeyboardEvent) => {
+      if (!e.metaKey && !e.ctrlKey && !e.repeat) this.summonLog();
+    });
     kb.on('keydown-J', () => this.slash());
     kb.on('keydown-SHIFT', () => this.dash());
 
@@ -182,6 +189,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
+    this.updateLogs(delta);
     this.checkFallOut();
     this.view.update(this.cameras.main.scrollX, delta);
 
@@ -209,6 +217,45 @@ export class GameScene extends Phaser.Scene {
       this.sound.play('land', { volume: 0.7, rate: 1.6 });
     }
     return true;
+  }
+
+  /** Summons a log at the mouse, if there is wood and room for it. */
+  private summonLog() {
+    const p = this.player;
+    if (this.state !== 'playing' || p.busy) return;
+    const c = p.body.center;
+    const pointer = this.input.activePointer;
+    const aim = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    const offset = new Phaser.Math.Vector2(aim.x - c.x, aim.y - c.y).limit(LOG.range);
+    const rect = new Phaser.Geom.Rectangle(c.x + offset.x - LOG.width / 2, c.y + offset.y - LOG.height / 2, LOG.width, LOG.height);
+
+    // Nothing may end up inside the log: Arcade would let it pass through.
+    const overlaps = (o: { x: number; y: number; width: number; height: number }) =>
+      Phaser.Geom.Intersects.RectangleToRectangle(rect, new Phaser.Geom.Rectangle(o.x, o.y, o.width, o.height));
+    const blocked = this.solids.some(overlaps) || overlaps(p.body) || (this.enemies.getChildren() as Enemy[]).some((e) => !e.dead && overlaps(e.body));
+    if (this.wood === 0 || blocked) {
+      this.sound.play('deny', { volume: 0.6 });
+      this.notice = { text: blocked ? 'No room for a log there' : 'No wood: hold R at a tree to gnaw some', until: this.time.now + 1200 };
+      return;
+    }
+    this.wood--;
+    const zone = this.add.zone(rect.centerX, rect.centerY, rect.width, rect.height);
+    this.platforms.add(zone);
+    this.solids.push(rect);
+    this.logs.push(new LogPlatform(this, rect, zone));
+    this.sound.play('poof', { volume: 0.7 });
+  }
+
+  private updateLogs(delta: number) {
+    this.logs = this.logs.filter((log) => {
+      if (!log.step(delta)) return true;
+      this.solids.splice(this.solids.indexOf(log.rect), 1);
+      for (const s of [...this.playerShurikens.getChildren(), ...this.enemyShurikens.getChildren()] as Shuriken[]) {
+        if (s.isStuckIn(log.rect)) s.release();
+      }
+      this.sound.play('poof', { volume: 0.35, rate: 1.3 });
+      return false;
+    });
   }
 
   /** Where the player is, for bug reports (see src/report). */
