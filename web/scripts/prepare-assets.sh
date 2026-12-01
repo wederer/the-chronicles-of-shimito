@@ -95,6 +95,8 @@ else
 fi
 # clack.wav (shishi-odoshi on the title screen) is synthesized, see make-clack.sh.
 if command -v ffmpeg >/dev/null; then bash "$(dirname "$0")/make-clack.sh" b "$OUT/audio/clack.wav"; fi
+# The ability sounds are synthesized too, see make-sounds.sh.
+if command -v ffmpeg >/dev/null; then bash "$(dirname "$0")/make-sounds.sh" "$OUT/audio"; fi
 
 echo "done:"
 ( cd "$OUT" && find . -type f | sort | while read -r f; do

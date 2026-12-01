@@ -25,9 +25,10 @@ export class UIScene extends Phaser.Scene {
     }
     this.enemyCount = this.add.text(20, 58, '', { fontSize: '18px', color: '#ffffff' }).setShadow(1, 1, '#000', 2);
     this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT - 12, `A/D move · Space jump · Click throw · Right-click/J sword · Shift+dir dash · Enter reset · Esc title · \` debug · B report${import.meta.env.DEV ? ' · E editor' : ''}`, {
+      .text(GAME_WIDTH / 2, GAME_HEIGHT - 12, `A/D move · Space jump · Click throw · Right-click/J sword · Shift+dir dash · R gnaw\nEnter reset · Esc title · \` debug · B report${import.meta.env.DEV ? ' · E editor' : ''}`, {
         fontSize: '16px',
         color: '#ffffff',
+        align: 'center',
       })
       .setOrigin(0.5, 1)
       .setShadow(1, 1, '#000', 2);
@@ -42,7 +43,7 @@ export class UIScene extends Phaser.Scene {
     if (!game.sys.isActive()) return;
     const hud = game.hudState();
     this.hearts.forEach((h, i) => h.setColor(i < hud.hp ? '#e8323c' : '#3a3a3a'));
-    this.enemyCount.setText(`Ninja beavers left: ${hud.enemiesLeft}`);
+    this.enemyCount.setText(`Ninja beavers left: ${hud.enemiesLeft}   Wood: ${hud.wood}`);
     this.debugText.setVisible(hud.debugLines !== null).setText(hud.debugLines ?? []);
     this.noticeText.setText(game.notice && game.time.now < game.notice.until ? game.notice.text : '');
     if (hud.state !== 'playing' && this.shownEnd !== hud.state) {

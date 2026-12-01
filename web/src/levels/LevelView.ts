@@ -18,8 +18,8 @@ const COLORS = {
 };
 const EARTH_GRADIENT_PX = 80; // earth gets lighter over this depth below its surface, like bg3's ground
 const MAX_TEXTURE = 8192;
-/** Draw order; characters and effects use depth 0 and up, front trees sit above them. */
-export const DEPTH = { sky: -10, backTrees: -3, tiles: -2, frontTrees: 5 };
+/** Draw order; characters and effects use depth 0 and up. */
+export const DEPTH = { sky: -10, backTrees: -4, gnawTrees: -3, tiles: -2 };
 
 /**
  * Everything a level looks like, shared by the game and the editor: parallax backgrounds, trees,
@@ -27,7 +27,8 @@ export const DEPTH = { sky: -10, backTrees: -3, tiles: -2, frontTrees: 5 };
  * green grass on open tops, brown earth getting lighter with depth).
  */
 export class LevelView {
-  readonly frontTrees: Phaser.GameObjects.Image[] = [];
+  /** Trees the beaver can gnaw on, with the ground they stand on. */
+  readonly gnawTrees: { img: Phaser.GameObjects.Image; groundY: number }[] = [];
   private readonly backTrees: Phaser.GameObjects.Image[] = [];
   private readonly layers: { sprite: Phaser.GameObjects.TileSprite; factor: number; drift: boolean }[] = [];
   private readonly texture: Phaser.Textures.CanvasTexture;
@@ -53,7 +54,7 @@ export class LevelView {
     scene.add.image(0, 0, key).setOrigin(0).setScale(1 / this.res).setDepth(DEPTH.tiles);
     this.redrawTiles();
 
-    this.buildTrees('front');
+    this.buildTrees('gnaw');
   }
 
   /** Scrolls the parallax layers to match the camera; drifts the clouds. */
@@ -85,20 +86,20 @@ export class LevelView {
   /** Rebuilds all trees after the editor changed them. */
   rebuildTrees(level: LevelData) {
     this.level = level;
-    for (const t of [...this.backTrees, ...this.frontTrees]) t.destroy();
+    for (const t of [...this.backTrees, ...this.gnawTrees.map((g) => g.img)]) t.destroy();
     this.backTrees.length = 0;
-    this.frontTrees.length = 0;
+    this.gnawTrees.length = 0;
     this.buildTrees('back');
-    this.buildTrees('front');
+    this.buildTrees('gnaw');
   }
 
-  private buildTrees(layer: 'back' | 'front') {
+  private buildTrees(layer: 'back' | 'gnaw') {
     for (const t of this.level.trees) {
       if (t.layer !== layer) continue;
       const feet = feetOf(this.level, t.at);
-      // Roots a little below the surface; front trees a bit more, as they are closer.
+      // Roots a little below the surface.
       const img = this.scene.add
-        .image(feet.x, feet.y + (layer === 'front' ? 14 : 2), 'tree')
+        .image(feet.x, feet.y + 2, 'tree')
         .setOrigin(0.5, 1)
         .setScale(t.scale ?? 1)
         .setFlipX(!!t.flip);
@@ -106,8 +107,8 @@ export class LevelView {
         img.setTint(TREES.backTint).setDepth(DEPTH.backTrees);
         this.backTrees.push(img);
       } else {
-        img.setAlpha(TREES.frontAlpha).setDepth(DEPTH.frontTrees);
-        this.frontTrees.push(img);
+        img.setDepth(DEPTH.gnawTrees);
+        this.gnawTrees.push({ img, groundY: feet.y });
       }
     }
   }

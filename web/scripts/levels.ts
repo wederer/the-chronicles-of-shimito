@@ -49,7 +49,7 @@ for (const key of keys) {
     const { cols, rows } = levelSize(level);
     console.log(`${key}: "${level.name}", ${cols} x ${rows} tiles of ${level.tileSize} px`);
     console.log(textMap(level));
-    console.log('\n# earth  = wood  P player  p purple  b black  ~ patrol  t back tree  T front tree');
+    console.log('\n# earth  = wood  P player  p purple  b black  ~ patrol  t back tree  T gnawable tree');
     for (const e of level.enemies) console.log(`  ${e.kind === 'black' ? 'b' : 'p'} ${e.id} at [${e.at}] patrol [${patrolOf(level, e)}]${e.patrol ? '' : ' (auto)'}`);
   } else if (command === 'format') {
     const out = formatLevel(level);
@@ -88,8 +88,8 @@ function render(level: LevelData, out: string) {
   });
   for (const t of level.trees) {
     const f = feetOf(level, t.at);
-    const s = (t.scale ?? 1) * (t.layer === 'front' ? 1 : 0.85);
-    draw.push(`fill ${t.layer === 'front' ? '#2e7d32c0' : '#1b5e2060'} circle ${f.x},${f.y - 170 * s} ${f.x + 70 * s},${f.y - 170 * s}`);
+    const s = (t.scale ?? 1) * (t.layer === 'gnaw' ? 1 : 0.85);
+    draw.push(`fill ${t.layer === 'gnaw' ? '#2e7d32c0' : '#1b5e2060'} circle ${f.x},${f.y - 170 * s} ${f.x + 70 * s},${f.y - 170 * s}`);
     draw.push(`fill #5d4037 rectangle ${f.x - 8},${f.y - 110 * s} ${f.x + 8},${f.y}`);
   }
   const box = (at: [number, number], w: number, h: number, color: string, label: string) => {
