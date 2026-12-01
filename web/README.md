@@ -16,11 +16,14 @@ npm run assets   # rebuild public/assets from the original art (needs ImageMagic
 - `src/levels/`: levels as text files (a 20 px ASCII tile grid plus enemies and trees), `format.ts` (validation, canonical layout), `LevelView.ts` (drawing). Format, editor and `npm run levels …` tools: see [LEVELS.md](LEVELS.md).
 - `src/entities/Player.ts`: beaver movement (ported from the Java PhysicsThread / WalkCycleThread).
 - `src/entities/Shuriken.ts`: pooled thrown shuriken (ported from the Java Shuriken class).
-- `src/entities/Enemy.ts`: ninja beaver enemy (patrol, spot, throw); `common.ts` holds shared hitbox/hit helpers.
+- `src/entities/GnawTree.ts`, `LogPlatform.ts`, `Hook.ts`: gnawing wood, summoned logs, grappling hook.
+- `scripts/make-sounds.sh`, `make-clack.sh`: synthesize the sounds that have no 2011 original.
+- `src/levels/nav.ts`: where enemies can walk and jump.
+- `src/entities/Enemy.ts`: ninja beaver enemy (patrol, chase or keep distance, throw, block, sword); `common.ts` holds shared hitbox/hit helpers.
 - `src/scenes/`: Boot → Preload (loading bar + animations) → Title → Game (+ UI, the HUD at native resolution); Editor (+ EditorHUD) in dev builds.
 - Resolution 1280×720; the game camera zooms 1.2× because the level art is 600 px tall (`config.ts`: `ZOOM`).
 
-Controls: A/D or ←/→ move, Space/W/↑ jump (hold for higher), left click throws a shuriken, right-click (toward the mouse) or J swings the sword, Shift dashes, Enter resets the beaver (or restarts after winning/losing), Esc returns to the title screen, ` toggles the debug overlay, E opens the level editor (dev server only).
+Controls: A/D or ←/→ move, Space/W/↑ jump (hold for higher), left click throws a shuriken, right-click (toward the mouse) or J swings the sword, Shift dashes, hold R at a bright tree to gnaw wood, Q summons a log at the mouse (one wood), F shoots the grappling hook (F again reels in, Space lets go), W/S swim up and down, Enter resets the beaver (or restarts after winning/losing), Esc returns to the title screen, ` toggles the debug overlay, E opens the level editor (dev server only).
 
 In dev builds the running game is available as `window.game` in the browser console.
 

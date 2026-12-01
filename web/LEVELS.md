@@ -64,7 +64,7 @@ Run `npm run dev`, start the game, and press **E** in a level.
 
 | Input | Action |
 |---|---|
-| 1–9 or toolbar | Pick a brush: Earth, Wood, Erase, Water, Player, Purple, Black, Tree, Gnaw tree |
+| 1–9 or toolbar | Pick a brush: Earth, Wood, Erase, Water, Player, Purple, Black, Tree, Gnaw |
 | Left click / drag | Paint tiles or place things. Dragging an existing thing moves it; dragging a patrol end changes the patrol. |
 | Right click / drag | Erase tiles, or delete a thing. On a patrol end, it resets the patrol to automatic. |
 | Middle drag, mouse wheel, WASD / arrows | Scroll the view (hold Shift to scroll faster) |

@@ -16,7 +16,7 @@ const CONTROLS = [
   ['Left click', 'throw shuriken'],
   ['Right click / J', 'sword'],
   ['Shift', 'dash (toward WASD / arrows)'],
-  ['Esc', 'back to this screen'],
+  ['R / Q / F', 'gnaw / log / hook'],
 ];
 
 /** Title screen: slowly scrolling level art, the two beavers, controls, and "press to start". */
