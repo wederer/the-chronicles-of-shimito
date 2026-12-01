@@ -34,7 +34,7 @@ export const BRUSHES: { label: string; tile?: TileChar; place?: Place }[] = [
   { label: 'Purple', place: 'purple' },
   { label: 'Black', place: 'black' },
   { label: 'Tree', place: 'back' },
-  { label: 'Gnaw tree', place: 'gnaw' },
+  { label: 'Gnaw', place: 'gnaw' },
 ];
 
 type Target =

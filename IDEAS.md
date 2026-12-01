@@ -6,12 +6,12 @@ Effort: **S** = hours, **M** = about a day, **L** = several days.
 ## A. Beaver abilities (what makes it *this* game)
 | ID | Idea | Effort |
 |---|---|---|
-| A1 | ★ **Summon wood**: place a temporary log as a platform or shield (uses a "wood" resource) | M |
+| A1 | ✅ ★ **Summon wood**: place a temporary log as a platform or shield (uses a "wood" resource) | M |
 | A2 | **Gnaw trees**: chop a background tree so it falls and becomes a bridge or ramp | M |
 | A3 | **Build a dam**: stack logs in water to raise the water level and reach new areas | L |
-| A4 | ★ **Grappling hook**: swing from branches or platform edges | M |
-| A5 | ★ **Walk on water** while sprinting; swim and dive otherwise | M |
-| A6 | ★ **Sprint**: hold a key for faster running (needed for A5) | S |
+| A4 | ✅ ★ **Grappling hook**: swing from branches or platform edges | M |
+| A5 | ★ **Walk on water** while sprinting (open, waits for A6); ✅ swim and dive | M |
+| A6 | ★ **Sprint** (postponed): faster running, arms behind the back (needed for A5) | S |
 | A7 | **Tail slap**: ground pound / down attack using the beaver tail | S |
 | A8 | **Wall slide + wall jump** | S |
 | A9 | **Charged shuriken**: hold to throw a bigger, piercing one | S |
@@ -21,7 +21,7 @@ Effort: **S** = hours, **M** = about a day, **L** = several days.
 ## B. Enemies & combat
 | ID | Idea | Effort |
 |---|---|---|
-| B1 | ★ **Smarter AI**: chase the player, jump between platforms, keep distance | M |
+| B1 | ✅ ★ **Smarter AI**: chase the player, jump between platforms, keep distance | M |
 | B2 | **Melee ninja**: charges and swings a sword (also telegraphed) | M |
 | B3 | **Shield ninja**: blocks from the front, so you must dash behind or throw over | M |
 | B4 | **Archer / sniper** on high platforms with long-range shots | S |
@@ -37,7 +37,7 @@ Effort: **S** = hours, **M** = about a day, **L** = several days.
 | C1 | ✅ **In-browser level editor** (the 2011 editor mode, done properly: drag rectangles, place enemies/trees, export JSON) | M |
 | C2 | ✅ ~~**Use Tiled**~~ Text-based level format that people, the editor and AI can all edit (done as our own tile format, see `web/LEVELS.md`) | M |
 | C3 | **Level 2: night forest** using the unused `Images/` moon and night backgrounds | M |
-| C4 | ★ **Water level / river section** (pairs with A3, A5) | L |
+| C4 | ✅ ★ **Water level / river section** (pond and lake in level 1) (pairs with A3, A5) | L |
 | C5 | **Level goal**: exit door / flag instead of "kill all enemies" | S |
 | C6 | **Checkpoints** and respawn instead of a full restart | S |
 | C7 | **Moving / falling platforms**, spikes, breakable crates | M |
@@ -61,7 +61,7 @@ Effort: **S** = hours, **M** = about a day, **L** = several days.
 |---|---|---|
 | E1 | **Pause menu** with resume, restart, volume and controls | S |
 | E2 | **Settings**: volume, key remapping, screen shake on/off | M |
-| E3 | ★ **Menu with a water section** (the 2011 idea: an animated main menu) | M |
+| E3 | ✅ ★ **Menu with a water section** (the 2011 idea: an animated main menu) | M |
 | E4 | **Story intro**: a few comic panels telling who Shimito is | M |
 | E5 | **Save progress** (unlocked levels, collectibles) in the browser | S |
 | E6 | **Score / timer / rank** per level for replayability | S |

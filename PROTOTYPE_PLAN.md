@@ -268,6 +268,12 @@ overlay toggle (the old xvel/yvel/isGround HUD), deploy.
 summon a wood block (temporary platform), walk on water (a water zone that holds you while
 sprinting), second level using the night/moon backgrounds.
 
+**Ideas from `Ideen.txt`** ✅ done, except sprint and running on water (postponed)
+- Wood: gnaw bright trees (hold R, 3 pieces each), summon logs at the mouse (Q, 6 s).
+- Grappling hook (F): swing, reel in, drag enemies. Water: float, swim, dive.
+- AI: black ninjas chase, purple ones keep their distance; both jump, block and use swords.
+- Level 1 is 272 columns wide, with an enemy-free start. The menu's water part is the shishi-odoshi.
+
 ## 5. Proposed layout
 ```
 web/
