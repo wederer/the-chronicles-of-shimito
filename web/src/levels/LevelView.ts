@@ -50,7 +50,9 @@ export class LevelView {
     this.buildTrees('back');
 
     const { width, height } = levelSize(level);
-    this.res = Math.min(2, MAX_TEXTURE / width, MAX_TEXTURE / height);
+    // Whole canvas pixels per tile: otherwise faint seams show between the tiles.
+    const T = level.tileSize;
+    this.res = Math.max(1, Math.floor(T * Math.min(2, MAX_TEXTURE / width, MAX_TEXTURE / height))) / T;
     const key = `tiles-${scene.sys.settings.key}`;
     if (scene.textures.exists(key)) scene.textures.remove(key);
     this.texture = scene.textures.createCanvas(key, Math.ceil(width * this.res), Math.ceil(height * this.res))!;
