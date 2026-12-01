@@ -63,6 +63,10 @@ export const ENEMY = {
   hurtMs: 250,
   knockback: { x: 200, y: 200 },
   contactDamage: 1,
+  // Sword: used when the player is this close; warned by the same red dot.
+  sword: { rangeX: 85, rangeY: 70, telegraphMs: 380, activeMs: 130, cooldownMs: 1100, damage: 1, reach: { width: 85, height: 90 } },
+  // Blocks shurikens that come from the front, but only one per cooldown: two quick ones get through.
+  block: { cooldownMs: 900, poseMs: 180 },
   kinds: {
     purple: { texture: 'enemy1', hp: 3, walkSpeed: 70, throwIntervalMs: 1600 },
     black: { texture: 'enemy2', hp: 5, walkSpeed: 95, throwIntervalMs: 1000 },

@@ -5,12 +5,14 @@ import { applyFacing, flashHit, knockback, placeFeetAt, turn, type BodyBox } fro
 // Hitbox inside the 107x110 enemy frame (torso + head, without tail and hood tip), right-facing.
 export const BODY: BodyBox = { width: 46, height: 92, offsetX: 42, offsetY: 17 };
 
-export type ThrowRequest = { fromX: number; fromY: number; targetX: number; targetY: number };
+export type ThrowRequest = { kind: 'throw'; fromX: number; fromY: number; targetX: number; targetY: number };
+export type EnemyAction = ThrowRequest | { kind: 'slash' };
 
 /**
  * Ninja beaver enemy. Patrols between two x positions, turns at walls, and when the player is
  * within sight stops, faces them and throws shurikens at an interval. A red dot above the head
- * warns ENEMY.telegraphMs before every throw. There is only one pose per enemy in the art, so
+ * warns before every throw and sword attack. Up close it slashes, and it blocks shurikens that
+ * come from the front with its sword. There is only one pose per enemy in the art, so
  * walking is a waddle (rotation wobble).
  */
 export class Enemy extends Phaser.Physics.Arcade.Sprite {
@@ -28,6 +30,13 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private sawPlayer = false;
   private waddle = Math.random() * 1000;
   private windupSince: number | null = null; // when the current throw warning started
+  private swordWindupMs = 0; // counts up while the sword attack is being warned
+  private swordCooldownMs = 0;
+  private slashMs = 0; // time left in the slash
+  private slashHit = false; // this slash already hit
+  private blockCooldownMs = 0;
+  private blockPoseMs = 0;
+  private readonly swordGfx: Phaser.GameObjects.Graphics;
   private readonly tell: Phaser.GameObjects.Arc;
 
   constructor(
@@ -42,7 +51,11 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     scene.physics.add.existing(this);
     this.tell = scene.add.circle(0, 0, 7, 0xff2020).setStrokeStyle(2, 0x000000).setDepth(7).setVisible(false);
     scene.tweens.add({ targets: this.tell, scale: { from: 0.8, to: 1.25 }, duration: 160, yoyo: true, repeat: -1 });
-    this.once(Phaser.GameObjects.Events.DESTROY, () => this.tell.destroy());
+    this.swordGfx = scene.add.graphics().setDepth(1);
+    this.once(Phaser.GameObjects.Events.DESTROY, () => {
+      this.tell.destroy();
+      this.swordGfx.destroy();
+    });
   }
 
   /** Call after adding to a physics group (groups reset body settings when adding). */
@@ -75,6 +88,55 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     return false;
   }
 
+  /**
+   * Tries to block a shuriken flying with horizontal velocity `vx`. Works only against ones from
+   * the front, when not busy, and not again within the cooldown.
+   */
+  tryBlock(vx: number): boolean {
+    const fromFront = this.facingLeft ? vx > 0 : vx < 0;
+    if (!fromFront || this.dead || this.helpless || this.hurtMs > 0 || this.slashMs > 0 || this.blockCooldownMs > 0) return false;
+    this.blockCooldownMs = ENEMY.block.cooldownMs;
+    this.blockPoseMs = ENEMY.block.poseMs;
+    return true;
+  }
+
+  /** The sword's damage area while the slash is out and has not hit yet, else null. */
+  slashHitbox(): Phaser.Geom.Rectangle | null {
+    if (this.slashMs <= 0 || this.slashHit || this.dead) return null;
+    const c = this.body.center;
+    const { width, height } = ENEMY.sword.reach;
+    return new Phaser.Geom.Rectangle(this.facingLeft ? c.x - width : c.x, c.y - height / 2, width, height);
+  }
+
+  markSlashHit() {
+    this.slashHit = true;
+  }
+
+  /** The sword, drawn in code (the art has none): raised while warning or blocking, an arc in the slash. */
+  private drawSword() {
+    const g = this.swordGfx.clear();
+    const blocking = this.blockPoseMs > 0;
+    const winding = this.swordWindupMs > 0;
+    if (this.dead || (!blocking && !winding && this.slashMs <= 0)) return;
+    const dir = this.facingLeft ? -1 : 1;
+    const hx = this.body.center.x + dir * 22;
+    const hy = this.body.center.y + 8;
+    let angle = blocking ? -80 : -115; // degrees; 0 = forward, negative = up
+    if (this.slashMs > 0) {
+      const t = 1 - this.slashMs / ENEMY.sword.activeMs;
+      angle = -115 + 165 * t;
+      g.lineStyle(10, 0x000000, 0.8).beginPath();
+      const arc = (deg: number) => Phaser.Math.DegToRad(dir > 0 ? deg : 180 - deg);
+      g.arc(hx, hy, 52, arc(-115), arc(angle), dir < 0).strokePath();
+      g.lineStyle(6, 0xe8eef5, 1).beginPath().arc(hx, hy, 52, arc(-115), arc(angle), dir < 0).strokePath();
+    }
+    const a = Phaser.Math.DegToRad(angle);
+    const tipX = hx + dir * Math.cos(a) * 58;
+    const tipY = hy + Math.sin(a) * 58;
+    g.lineStyle(8, 0x000000).lineBetween(hx, hy, tipX, tipY);
+    g.lineStyle(4, blocking ? 0xffffff : 0xc9ced6).lineBetween(hx, hy, tipX, tipY);
+  }
+
   /** Being dragged or dazed: harmless to touch and unable to act. */
   get helpless() {
     return this.pullMs > 0 || this.stunMs > 0;
@@ -83,6 +145,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   startPull() {
     this.pullMs = HOOK.enemyPullMs;
     this.windupSince = null;
+    this.swordWindupMs = 0;
+    this.slashMs = 0;
     this.body.setAllowGravity(false);
   }
 
@@ -116,18 +180,24 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   /**
-   * AI step. Returns a throw request when the enemy throws this frame (the scene owns the pool).
+   * AI step. Returns what the enemy does this frame: a throw (the scene owns the pool) or a slash.
    * `target` is the player's hitbox centre, or null when there is nothing to attack.
    */
-  step(time: number, deltaMs: number, target: Phaser.Math.Vector2 | null): ThrowRequest | null {
+  step(time: number, deltaMs: number, target: Phaser.Math.Vector2 | null): EnemyAction | null {
+    this.swordCooldownMs = Math.max(0, this.swordCooldownMs - deltaMs);
+    this.slashMs = Math.max(0, this.slashMs - deltaMs);
+    this.blockCooldownMs = Math.max(0, this.blockCooldownMs - deltaMs);
+    this.blockPoseMs = Math.max(0, this.blockPoseMs - deltaMs);
     const result = this.think(time, deltaMs, target);
-    this.tell.setVisible(this.windupSince !== null).setPosition(this.body.center.x, this.body.top - 14);
+    this.drawSword();
+    this.tell.setVisible(this.windupSince !== null || this.swordWindupMs > 0).setPosition(this.body.center.x, this.body.top - 14);
     return result;
   }
 
-  private think(time: number, deltaMs: number, target: Phaser.Math.Vector2 | null): ThrowRequest | null {
+  private think(time: number, deltaMs: number, target: Phaser.Math.Vector2 | null): EnemyAction | null {
     if (this.dead) {
       this.windupSince = null;
+      this.swordWindupMs = 0;
       return null;
     }
     this.hurtMs = Math.max(0, this.hurtMs - deltaMs);
@@ -140,10 +210,16 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     }
     if (this.hurtMs > 0) {
       this.windupSince = null; // getting hit interrupts the throw; the warning starts over
+      this.swordWindupMs = 0;
+      this.slashMs = 0;
       return null;
     }
 
     const c = this.body.center;
+    const slash = this.swordAttack(deltaMs, target);
+    if (slash === 'busy') return null;
+    if (slash === 'slash') return { kind: 'slash' };
+
     const sees = target !== null && Math.abs(target.x - c.x) < ENEMY.sightX && Math.abs(target.y - c.y) < ENEMY.sightY;
 
     if (sees) {
@@ -179,6 +255,29 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     return null;
   }
 
+  /** Sword: warn, then slash, when the player is within reach. 'busy' while warning or slashing. */
+  private swordAttack(deltaMs: number, target: Phaser.Math.Vector2 | null): 'slash' | 'busy' | null {
+    const s = ENEMY.sword;
+    const c = this.body.center;
+    const near = target !== null && Math.abs(target.x - c.x) < s.rangeX && Math.abs(target.y - c.y) < s.rangeY;
+    if (this.swordWindupMs === 0) {
+      if (this.slashMs > 0) return 'busy';
+      if (!near || this.swordCooldownMs > 0 || !this.body.blocked.down) return null;
+      this.face(target!.x < c.x);
+      this.windupSince = null;
+    }
+    // Once begun, the attack goes through even if the player steps back: that is how to dodge it.
+    this.body.setVelocityX(0);
+    this.setAngle(0);
+    this.swordWindupMs += deltaMs;
+    if (this.swordWindupMs < s.telegraphMs) return 'busy';
+    this.swordWindupMs = 0;
+    this.slashMs = s.activeMs;
+    this.slashHit = false;
+    this.swordCooldownMs = s.cooldownMs;
+    return 'slash';
+  }
+
   /** Aims a lob that compensates for the shuriken's gravity, so it arrives near the target. */
   private aimAt(target: Phaser.Math.Vector2): ThrowRequest {
     const c = this.body.center;
@@ -186,7 +285,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     const fromY = c.y + 5;
     const flightTime = Phaser.Math.Distance.Between(fromX, fromY, target.x, target.y) / ENEMY.shurikenSpeed;
     const drop = 0.5 * SHURIKEN.gravity * flightTime * flightTime;
-    return { fromX, fromY, targetX: target.x, targetY: target.y - drop };
+    return { kind: 'throw', fromX, fromY, targetX: target.x, targetY: target.y - drop };
   }
 
   private throwPose() {

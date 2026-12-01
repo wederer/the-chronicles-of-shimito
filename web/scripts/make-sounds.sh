@@ -36,3 +36,6 @@ make hookhit 0.25 "exp(-25*t)*(0.5*sin(2*PI*1900*t)+0.35*sin(2*PI*2870*t))+0.5*e
 # Splash: a broad burst of water with a few drops after it.
 make splash 0.5 "if(gte(t,0.16),0.12*exp(-40*(t-0.16))*sin(2*PI*900*(t-0.16)),0)+if(gte(t,0.25),0.09*exp(-40*(t-0.25))*sin(2*PI*1250*(t-0.25)),0)" \
   "bandpass=f=1100:width_type=q:w=0.5,volume='min(1,t/0.008)*exp(-9*t)':eval=frame"
+# Blade on blade: a shuriken blocked by a sword.
+make block 0.3 "exp(-16*t)*(0.4*sin(2*PI*2350*t)+0.3*sin(2*PI*3610*t)+0.2*sin(2*PI*5120*t))" \
+  "highpass=f=4000,volume='0.5*exp(-110*t)':eval=frame"
