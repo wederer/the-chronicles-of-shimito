@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { DASH, ENEMY, GNAW, LOG, SHURIKEN, SWORD, VIEW_HEIGHT, ZOOM } from '../config';
-import { Enemy } from '../entities/Enemy';
+import { DASH, ENEMY, GNAW, LOG, PHYSICS, SHURIKEN, SWORD, VIEW_HEIGHT, ZOOM } from '../config';
+import { BODY as ENEMY_BODY, Enemy } from '../entities/Enemy';
 import { GnawTree } from '../entities/GnawTree';
 import { Hook } from '../entities/Hook';
 import { LogPlatform } from '../entities/LogPlatform';
@@ -9,6 +9,7 @@ import { Shuriken } from '../entities/Shuriken';
 import { feetOf, levelSize, patrolOf, solidRects, waterRects } from '../levels/format';
 import { getLevel, onLevelChanged } from '../levels';
 import type { ReportContext } from '../report/report';
+import { Nav } from '../levels/nav';
 import { LevelView } from '../levels/LevelView';
 
 export type State = 'playing' | 'lost' | 'won';
@@ -98,13 +99,14 @@ export class GameScene extends Phaser.Scene {
 
     this.pools = waterRects(level).map((r) => new Phaser.Geom.Rectangle(r.col * T, r.row * T, r.cols * T, r.rows * T));
 
+    const nav = new Nav(level, { gravity: PHYSICS.gravity, bodyWidth: ENEMY_BODY.width, bodyHeight: ENEMY_BODY.height, ...ENEMY.jump });
     this.enemies = this.physics.add.group();
     for (const e of level.enemies) {
       const [from, to] = patrolOf(level, e);
       const enemy = new Enemy(this, e.kind, [(from + 0.5) * T, (to + 0.5) * T]);
       this.enemies.add(enemy);
       const feet = feetOf(level, e.at);
-      enemy.setup(feet.x, feet.y);
+      enemy.setup(feet.x, feet.y, nav);
     }
     this.physics.add.collider(this.enemies, platforms);
 
