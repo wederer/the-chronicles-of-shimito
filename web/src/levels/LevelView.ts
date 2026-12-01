@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CLOUD_DRIFT, GAME_HEIGHT, GAME_WIDTH, PARALLAX, TREES, VIEW_HEIGHT, VIEW_WIDTH } from '../config';
-import { feetOf, isSolid, levelSize, tileAt, type LevelData } from './format';
+import { feetOf, isSolid, levelSize, tileAt, waterRects, type LevelData } from './format';
 
 // With the camera zoomed, a screen-fixed (scrollFactor 0) object at this position fills the view.
 export const VIEW_X = GAME_WIDTH / 2 - VIEW_WIDTH / 2;
@@ -19,7 +19,7 @@ const COLORS = {
 const EARTH_GRADIENT_PX = 80; // earth gets lighter over this depth below its surface, like bg3's ground
 const MAX_TEXTURE = 8192;
 /** Draw order; characters and effects use depth 0 and up. */
-export const DEPTH = { sky: -10, backTrees: -4, gnawTrees: -3, tiles: -2 };
+export const DEPTH = { sky: -10, backTrees: -4, gnawTrees: -3, tiles: -2, water: 3 };
 
 /**
  * Everything a level looks like, shared by the game and the editor: parallax backgrounds, trees,
@@ -33,6 +33,9 @@ export class LevelView {
   private readonly layers: { sprite: Phaser.GameObjects.TileSprite; factor: number; drift: boolean }[] = [];
   private readonly texture: Phaser.Textures.CanvasTexture;
   private readonly res: number; // canvas pixels per world pixel (2 keeps edges crisp when zoomed)
+  private readonly water: Phaser.GameObjects.Graphics;
+  private pools: { x: number; y: number; w: number; h: number; open: boolean }[] = [];
+  private waveMs = 0;
   private cloudOffset = 0;
 
   constructor(
@@ -52,6 +55,7 @@ export class LevelView {
     if (scene.textures.exists(key)) scene.textures.remove(key);
     this.texture = scene.textures.createCanvas(key, Math.ceil(width * this.res), Math.ceil(height * this.res))!;
     scene.add.image(0, 0, key).setOrigin(0).setScale(1 / this.res).setDepth(DEPTH.tiles);
+    this.water = scene.add.graphics().setDepth(DEPTH.water);
     this.redrawTiles();
 
     this.buildTrees('gnaw');
@@ -62,6 +66,32 @@ export class LevelView {
     this.cloudOffset += CLOUD_DRIFT * (deltaMs / 1000);
     for (const { sprite, factor, drift } of this.layers) {
       sprite.tilePositionX = scrollX * factor + (drift ? this.cloudOffset : 0);
+    }
+    this.drawWater(deltaMs);
+  }
+
+  /** Water lies over the characters, see-through, with a moving outlined surface. */
+  private drawWater(deltaMs: number) {
+    if (this.pools.length === 0) return;
+    this.waveMs += deltaMs;
+    const view = this.scene.cameras.main.worldView;
+    const g = this.water.clear();
+    for (const p of this.pools) {
+      const from = Math.max(p.x, view.x - 10);
+      const to = Math.min(p.x + p.w, view.right + 10);
+      if (from >= to) continue;
+      if (!p.open) {
+        g.fillStyle(0x2f86e0, 0.55).fillRect(p.x, p.y, p.w, p.h);
+        continue;
+      }
+      const wave = (x: number) => p.y + 5 + Math.sin(x * 0.045 + this.waveMs * 0.003) * 2.5;
+      const top: Phaser.Math.Vector2[] = [];
+      for (let x = from; x < to; x += 8) top.push(new Phaser.Math.Vector2(x, wave(x)));
+      top.push(new Phaser.Math.Vector2(to, wave(to)));
+      const bottom = p.y + p.h;
+      g.fillStyle(0x2f86e0, 0.55).fillPoints([...top, new Phaser.Math.Vector2(to, bottom), new Phaser.Math.Vector2(from, bottom)], true);
+      g.lineStyle(4, 0x000000).strokePoints(top, false);
+      g.lineStyle(2, 0xbfe3ff).strokePoints(top.map((v) => new Phaser.Math.Vector2(v.x, v.y + 3)), false);
     }
   }
 
@@ -81,6 +111,14 @@ export class LevelView {
       }
     }
     this.texture.refresh();
+    this.water.clear();
+    this.pools = waterRects(level).map((r) => ({
+      x: r.col * T,
+      y: r.row * T,
+      w: r.cols * T,
+      h: r.rows * T,
+      open: tileAt(level, r.col, r.row - 1) !== '~', // has a surface
+    }));
   }
 
   /** Rebuilds all trees after the editor changed them. */
@@ -143,7 +181,9 @@ export class LevelView {
     ctx.fillRect(x, y, T, T);
 
     ctx.fillStyle = COLORS.outline;
-    if (!isSolid(this.level, c, r - 1)) {
+    const above = tileAt(this.level, c, r - 1);
+    if (above === '~') ctx.fillRect(x, y, T, 2); // a pool floor: no grass
+    else if (!isSolid(this.level, c, r - 1)) {
       const grass = Math.round(T * 0.3);
       ctx.fillRect(x, y, T, 2);
       ctx.fillStyle = COLORS.grass;

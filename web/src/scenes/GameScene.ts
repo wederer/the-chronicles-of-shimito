@@ -6,7 +6,7 @@ import { Hook } from '../entities/Hook';
 import { LogPlatform } from '../entities/LogPlatform';
 import { Player, type PlayerInput } from '../entities/Player';
 import { Shuriken } from '../entities/Shuriken';
-import { feetOf, levelSize, patrolOf, solidRects } from '../levels/format';
+import { feetOf, levelSize, patrolOf, solidRects, waterRects } from '../levels/format';
 import { getLevel, onLevelChanged } from '../levels';
 import type { ReportContext } from '../report/report';
 import { LevelView } from '../levels/LevelView';
@@ -36,6 +36,7 @@ export class GameScene extends Phaser.Scene {
   private playerShurikens!: Phaser.Physics.Arcade.Group;
   private enemyShurikens!: Phaser.Physics.Arcade.Group;
   private solids: Phaser.Geom.Rectangle[] = []; // platform rectangles, for spawn checks
+  private pools: Phaser.Geom.Rectangle[] = [];
   private lastThrowAt = -Infinity;
   private platforms!: Phaser.Physics.Arcade.StaticGroup;
   private hook!: Hook;
@@ -94,6 +95,8 @@ export class GameScene extends Phaser.Scene {
       platforms.add(this.add.zone(rect.centerX, rect.centerY, rect.width, rect.height));
       this.solids.push(rect);
     }
+
+    this.pools = waterRects(level).map((r) => new Phaser.Geom.Rectangle(r.col * T, r.row * T, r.cols * T, r.rows * T));
 
     this.enemies = this.physics.add.group();
     for (const e of level.enemies) {
@@ -185,10 +188,13 @@ export class GameScene extends Phaser.Scene {
       left: k.left.isDown || k.a.isDown,
       right: k.right.isDown || k.d.isDown,
       jump: k.space.isDown || k.w.isDown || k.up.isDown,
+      down: k.s.isDown || k.down.isDown,
+      waterY: this.waterSurfaceAt(this.player.body.center.x, this.player.body.center.y),
     };
     input.gnaw = this.updateGnawing(time, delta);
     const event = this.player.step(input, delta);
     if (event === 'jump') this.sound.play('jump', { volume: 0.5 });
+    if (event === 'splash') this.splash();
     if (event === 'land') this.sound.play('land', { volume: 0.5 });
     if (this.hook.step(delta) === 'hit') this.sound.play('hookhit', { volume: 0.5 });
     this.resolveMeleeHits();
@@ -229,6 +235,28 @@ export class GameScene extends Phaser.Scene {
       this.sound.play('land', { volume: 0.7, rate: 1.6 });
     }
     return true;
+  }
+
+  /** Surface height of the water at a point, or null outside water. */
+  private waterSurfaceAt(x: number, y: number): number | null {
+    const inside = (py: number) => this.pools.find((r) => r.contains(x, py));
+    let pool = inside(y);
+    if (!pool) return null;
+    // Uneven pools are several rectangles: go up to the topmost one above this point.
+    for (let above = inside(pool.y - 1); above; above = inside(pool.y - 1)) pool = above;
+    return pool.y;
+  }
+
+  private splash() {
+    const b = this.player.body;
+    const y = this.waterSurfaceAt(b.center.x, b.center.y) ?? b.bottom;
+    this.sound.play('splash', { volume: 0.4 });
+    for (let i = 0; i < 8; i++) {
+      const x = b.center.x + Phaser.Math.Between(-22, 22);
+      const drop = this.add.circle(x, y, Phaser.Math.Between(3, 5), 0x6fb9ff).setStrokeStyle(1.5, 0x000000).setDepth(7);
+      this.tweens.add({ targets: drop, x: x + Phaser.Math.Between(-30, 30), duration: 450 });
+      this.tweens.add({ targets: drop, y: y - Phaser.Math.Between(20, 55), duration: 225, yoyo: true, ease: 'Quad.easeOut', onComplete: () => drop.destroy() });
+    }
   }
 
   private useHook() {

@@ -33,3 +33,6 @@ make deny 0.15 "0.6*exp(-35*t)*sin(2*PI*120*t)" "lowpass=f=300,volume='0.2*exp(-
 make hook 0.3 "0" "bandpass=f=2200:width_type=q:w=0.8,volume='exp(-9*t)*min(1,t/0.02)':eval=frame"
 make hookhit 0.25 "exp(-25*t)*(0.5*sin(2*PI*1900*t)+0.35*sin(2*PI*2870*t))+0.5*exp(-60*t)*sin(2*PI*190*t)" \
   "highpass=f=2000,volume='0.4*exp(-90*t)':eval=frame"
+# Splash: a broad burst of water with a few drops after it.
+make splash 0.5 "if(gte(t,0.16),0.12*exp(-40*(t-0.16))*sin(2*PI*900*(t-0.16)),0)+if(gte(t,0.25),0.09*exp(-40*(t-0.25))*sin(2*PI*1250*(t-0.25)),0)" \
+  "bandpass=f=1100:width_type=q:w=0.5,volume='min(1,t/0.008)*exp(-9*t)':eval=frame"

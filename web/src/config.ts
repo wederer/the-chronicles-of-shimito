@@ -126,6 +126,14 @@ export const HOOK = {
   enemyStopDistance: 75,
   enemyStunMs: 500, // dazed after being dragged: cannot act or hurt by touch
 };
+// Swimming: the beaver floats, up/jump and down swim, a jump press at the surface leaps out.
+export const SWIM = {
+  speed: 260,
+  accel: 1500, // px/s²
+  floatSpeed: 70, // px/s upward when no key is held
+  leapSpeed: 720, // a bit less than a jump from the ground
+  surfaceDepth: 45, // px: hitbox top at most this far below the surface counts as "at the surface"
+};
 /** In-game "report a bug or idea" (src/report): issues go to this GitHub repo. */
 export const REPORT = { repo: 'wederer/the-chronicles-of-shimito', maxTitle: 120, maxDescription: 1500 };
 export const CLOUD_DRIFT = 6.7; // px/s, original: 1 px per 30 repaints at 5 ms
