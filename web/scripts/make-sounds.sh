@@ -29,3 +29,7 @@ make poof 0.6 "0.7*exp(-22*t)*sin(2*PI*(150-120*t)*t)" \
   "lowpass=f=1800,highpass=f=250,volume='0.9*min(1,t/0.012)*exp(-8*t)':eval=frame"
 # Nothing to summon with: a dull knock.
 make deny 0.15 "0.6*exp(-35*t)*sin(2*PI*120*t)" "lowpass=f=300,volume='0.2*exp(-40*t)':eval=frame"
+# Hook: rope whooshing out, and iron biting into something.
+make hook 0.3 "0" "bandpass=f=2200:width_type=q:w=0.8,volume='exp(-9*t)*min(1,t/0.02)':eval=frame"
+make hookhit 0.25 "exp(-25*t)*(0.5*sin(2*PI*1900*t)+0.35*sin(2*PI*2870*t))+0.5*exp(-60*t)*sin(2*PI*190*t)" \
+  "highpass=f=2000,volume='0.4*exp(-90*t)':eval=frame"

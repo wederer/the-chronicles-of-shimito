@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { DASH, PHYSICS, PLAYER, SWORD } from '../config';
+import { DASH, HOOK, PHYSICS, PLAYER, SWORD } from '../config';
 import { applyFacing, flashHit, knockback, placeFeetAt, turn, type BodyBox } from './common';
 
 export type PlayerInput = { left: boolean; right: boolean; jump: boolean; gnaw?: boolean };
@@ -40,6 +40,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private dashCooldownMs = 0;
   private dashDir = new Phaser.Math.Vector2(1, 0); // unit vector of the current or last dash
   private airDashUsed = false;
+  /** Hanging on the grappling hook: a rope of fixed length, or being reeled in. */
+  rope: { x: number; y: number; length: number; reeling: boolean } | null = null;
+  private reelBlockedMs = 0;
+  private flung = false; // keeps speed gained on the rope until landing
   // The dash art is a horizontal streak; for up/down/diagonal dashes it is drawn rotated by a
   // separate sprite, so the player's own sprite (and its hitbox offsets) never rotate.
   private readonly dashFx: Phaser.GameObjects.Sprite;
@@ -66,6 +70,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   /** Moves the sprite so the hitbox stands with its bottom centre at (x, y). */
   placeFeetAt(x: number, y: number) {
     placeFeetAt(this, BODY, this.facingLeft, x, y);
+    this.releaseRope();
     this.jumping = false;
     this.wasOnGround = true; // spawn points are on the ground: no landing sound on (re)spawn
   }
@@ -136,6 +141,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (this.busy || this.dashCooldownMs > 0 || this.airDashUsed) return false;
     if (this.onGround && y > 0) y = 0;
     if (x === 0 && y === 0) x = this.facingLeft ? -1 : 1;
+    this.releaseRope();
     this.dashDir.set(x, y).normalize();
     if (x !== 0) this.setFacing(x < 0);
     this.dashMs = DASH.durationMs;
@@ -162,6 +168,60 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return true;
   }
 
+  attachRope(x: number, y: number) {
+    const c = this.body.center;
+    this.rope = { x, y, length: Phaser.Math.Distance.Between(c.x, c.y, x, y), reeling: false };
+    this.reelBlockedMs = 0;
+    this.jumping = false; // releasing the jump key must not cut the swing short
+  }
+
+  releaseRope() {
+    if (!this.rope) return;
+    this.rope = null;
+    this.flung = true;
+    this.airDashUsed = false;
+    this.body.setAllowGravity(true);
+  }
+
+  /**
+   * The rope: taut, it only lets the beaver move on a circle around the hook (the swing); while
+   * reeling it accelerates the beaver toward the hook.
+   */
+  private applyRope(dir: number, deltaMs: number) {
+    const rope = this.rope!;
+    const dt = deltaMs / 1000;
+    const c = this.body.center;
+    const out = new Phaser.Math.Vector2(c.x - rope.x, c.y - rope.y);
+    const dist = out.length();
+    out.normalize();
+    const v = this.body.velocity;
+
+    if (rope.reeling) {
+      const b = this.body.blocked;
+      this.reelBlockedMs = b.up || b.left || b.right ? this.reelBlockedMs + deltaMs : 0;
+      this.body.setAllowGravity(false);
+      v.x = approach(v.x, -out.x * HOOK.reelSpeed, HOOK.reelAccel * dt);
+      v.y = approach(v.y, -out.y * HOOK.reelSpeed, HOOK.reelAccel * dt);
+      if (dist < HOOK.arriveDistance || this.reelBlockedMs > HOOK.blockedMs) this.releaseRope();
+      return;
+    }
+    if (dir !== 0 && !this.onGround) {
+      // Push along the circle, in the held direction.
+      const tx = -out.y;
+      const ty = out.x;
+      const sign = Math.sign(tx) === dir ? 1 : -1;
+      v.x += tx * sign * HOOK.swingAccel * dt;
+      v.y += ty * sign * HOOK.swingAccel * dt;
+    }
+    if (dist >= rope.length) {
+      const outward = v.x * out.x + v.y * out.y;
+      const correction = Math.min((dist - rope.length) / dt, 200); // ease back onto the circle
+      const remove = Math.max(outward, 0) + correction;
+      v.x -= out.x * remove;
+      v.y -= out.y * remove;
+    }
+  }
+
   private endDash() {
     this.dashMs = 0;
     this.body.setAllowGravity(true);
@@ -179,6 +239,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   /** Takes damage unless invulnerable. Returns true if the hit landed. */
   hurt(fromX: number, damage = 1): boolean {
     if (this.invulnerable) return false;
+    this.releaseRope();
     this.hp = Math.max(0, this.hp - damage);
     this.jumping = false;
     flashHit(this);
@@ -194,6 +255,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   /** Fell out of the level: costs a heart even while invulnerable. Returns true if it was the last. */
   fallOut(): boolean {
+    this.releaseRope();
     this.hp = Math.max(0, this.hp - 1);
     flashHit(this);
     if (this.hp === 0) this.die();
@@ -222,6 +284,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.slashCooldownMs = Math.max(0, this.slashCooldownMs - deltaMs);
     this.dashCooldownMs = Math.max(0, this.dashCooldownMs - deltaMs);
     if (onGround) this.airDashUsed = false;
+    if (onGround) this.flung = false;
     if (!this.dead) this.setAlpha(this.invulnerableMs > 0 && Math.floor(this.invulnerableMs / 80) % 2 ? 0.3 : 1);
 
     // --- Dash: fixed velocity, no gravity, until it runs out or runs into something. ---
@@ -246,7 +309,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     // --- Horizontal: move toward the target speed with separate accel / turn / stop rates. ---
     let vx = body.velocity.x;
-    if (dir !== 0) {
+    const swinging = this.rope !== null && (!onGround || this.rope.reeling);
+    const keepFling = this.flung && Math.abs(vx) > PLAYER.maxRunSpeed && dir !== -Math.sign(vx);
+    if (swinging) {
+      if (dir !== 0 && canTurn) this.setFacing(dir < 0);
+    } else if (keepFling) {
+      vx = approach(vx, Math.sign(vx) * PLAYER.maxRunSpeed, HOOK.flingDecel * dt);
+    } else if (dir !== 0) {
       const turning = vx !== 0 && Math.sign(vx) !== dir;
       const accel = turning ? PLAYER.turnAccel : onGround ? PLAYER.groundAccel : PLAYER.airAccel;
       vx = approach(vx, dir * PLAYER.maxRunSpeed, accel * dt);
@@ -255,6 +324,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       vx = approach(vx, 0, (onGround ? PLAYER.groundDecel : PLAYER.airDecel) * dt);
     }
     body.setVelocityX(vx);
+
+    // In the air, a jump press lets go of the rope.
+    if (swinging && jumpPressed && !locked) {
+      this.releaseRope();
+      if (body.velocity.y < 0) event = 'jump';
+    }
+    if (this.rope) this.applyRope(dir, deltaMs);
 
     // --- Jump: coyote time + input buffer, fixed launch speed, cut short when released. ---
     this.coyoteMs = onGround ? PLAYER.coyoteMs : Math.max(0, this.coyoteMs - deltaMs);
@@ -272,7 +348,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.jumping = false;
     }
     // Fall faster than rising (extra gravity on top of the world's while moving down).
-    body.setGravityY(body.velocity.y > 0 ? PHYSICS.gravity * (PLAYER.fallGravityFactor - 1) : 0);
+    body.setGravityY(body.velocity.y > 0 && !swinging ? PHYSICS.gravity * (PLAYER.fallGravityFactor - 1) : 0);
 
     if (onGround && !this.wasOnGround && event === null) event = 'land';
     this.wasOnGround = onGround;

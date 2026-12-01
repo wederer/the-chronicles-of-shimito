@@ -110,6 +110,22 @@ export const LOG = {
   warnMs: 1200, // blinks this long before it disappears
   puffs: 9, // smoke balls
 };
+// Grappling hook (F): swing on platforms, F again reels in, jump lets go; enemies get dragged.
+export const HOOK = {
+  range: 440,
+  speed: 1800,
+  returnSpeed: 2600,
+  swingAccel: 700, // px/s² along the swing while holding left/right in the air
+  reelAccel: 3000, // px/s² toward the hook
+  reelSpeed: 800,
+  arriveDistance: 60, // reeling ends this close to the hook (the beaver's half height plus a bit)
+  blockedMs: 120, // …or after being stuck against something this long
+  flingDecel: 300, // px/s²: momentum above running speed fades this slowly until landing
+  enemyPullSpeed: 700,
+  enemyPullMs: 900, // gives up after this
+  enemyStopDistance: 75,
+  enemyStunMs: 500, // dazed after being dragged: cannot act or hurt by touch
+};
 /** In-game "report a bug or idea" (src/report): issues go to this GitHub repo. */
 export const REPORT = { repo: 'wederer/the-chronicles-of-shimito', maxTitle: 120, maxDescription: 1500 };
 export const CLOUD_DRIFT = 6.7; // px/s, original: 1 px per 30 repaints at 5 ms

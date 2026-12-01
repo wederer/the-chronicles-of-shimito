@@ -25,7 +25,7 @@ export class UIScene extends Phaser.Scene {
     }
     this.enemyCount = this.add.text(20, 58, '', { fontSize: '18px', color: '#ffffff' }).setShadow(1, 1, '#000', 2);
     this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT - 12, `A/D move · Space jump · Click throw · Right-click/J sword · Shift+dir dash · R gnaw · Q summon log\nEnter reset · Esc title · \` debug · B report${import.meta.env.DEV ? ' · E editor' : ''}`, {
+      .text(GAME_WIDTH / 2, GAME_HEIGHT - 12, `A/D move · Space jump · Click throw · Right-click/J sword · Shift+dir dash\nR gnaw tree · Q summon log · F hook, F again reel in, Space let go\nEnter reset · Esc title · \` debug · B report${import.meta.env.DEV ? ' · E editor' : ''}`, {
         fontSize: '16px',
         color: '#ffffff',
         align: 'center',

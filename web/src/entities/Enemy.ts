@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ENEMY, SHURIKEN, type EnemyKind } from '../config';
+import { ENEMY, HOOK, SHURIKEN, type EnemyKind } from '../config';
 import { applyFacing, flashHit, knockback, placeFeetAt, turn, type BodyBox } from './common';
 
 // Hitbox inside the 107x110 enemy frame (torso + head, without tail and hood tip), right-facing.
@@ -22,6 +22,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private facingLeft = false;
   private dir: 1 | -1 = -1;
   private hurtMs = 0;
+  private pullMs = 0; // time left being dragged by the hook
+  private stunMs = 0; // dazed afterwards
   private nextThrowAt = 0;
   private sawPlayer = false;
   private waddle = Math.random() * 1000;
@@ -73,8 +75,36 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     return false;
   }
 
+  /** Being dragged or dazed: harmless to touch and unable to act. */
+  get helpless() {
+    return this.pullMs > 0 || this.stunMs > 0;
+  }
+
+  startPull() {
+    this.pullMs = HOOK.enemyPullMs;
+    this.windupSince = null;
+    this.body.setAllowGravity(false);
+  }
+
+  /** Dragged toward a point. Returns false when it has arrived or the time is up. */
+  pullToward(x: number, y: number): boolean {
+    const c = this.body.center;
+    const dist = Phaser.Math.Distance.Between(c.x, c.y, x, y);
+    if (this.pullMs <= 0 || dist < HOOK.enemyStopDistance) return false;
+    this.body.setVelocity(((x - c.x) / dist) * HOOK.enemyPullSpeed, ((y - c.y) / dist) * HOOK.enemyPullSpeed);
+    return true;
+  }
+
+  endPull() {
+    this.pullMs = 0;
+    this.stunMs = HOOK.enemyStunMs;
+    this.body.setAllowGravity(true);
+    this.body.setVelocity(0, 0);
+  }
+
   private die() {
     this.dead = true;
+    this.body.setAllowGravity(true);
     this.body.setVelocityX(0);
     // Fall through platforms and out of the level.
     this.body.checkCollision.none = true;
@@ -101,6 +131,13 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       return null;
     }
     this.hurtMs = Math.max(0, this.hurtMs - deltaMs);
+    this.pullMs = Math.max(0, this.pullMs - deltaMs);
+    if (this.pullMs > 0) return null;
+    this.stunMs = Math.max(0, this.stunMs - deltaMs);
+    if (this.stunMs > 0) {
+      if (this.hurtMs === 0) this.body.setVelocityX(0);
+      return null;
+    }
     if (this.hurtMs > 0) {
       this.windupSince = null; // getting hit interrupts the throw; the warning starts over
       return null;

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { DASH, ENEMY, GNAW, LOG, SHURIKEN, SWORD, VIEW_HEIGHT, ZOOM } from '../config';
 import { Enemy } from '../entities/Enemy';
 import { GnawTree } from '../entities/GnawTree';
+import { Hook } from '../entities/Hook';
 import { LogPlatform } from '../entities/LogPlatform';
 import { Player, type PlayerInput } from '../entities/Player';
 import { Shuriken } from '../entities/Shuriken';
@@ -37,6 +38,7 @@ export class GameScene extends Phaser.Scene {
   private solids: Phaser.Geom.Rectangle[] = []; // platform rectangles, for spawn checks
   private lastThrowAt = -Infinity;
   private platforms!: Phaser.Physics.Arcade.StaticGroup;
+  private hook!: Hook;
   private logs: LogPlatform[] = [];
   private trees: GnawTree[] = [];
   private wood = 0;
@@ -108,6 +110,12 @@ export class GameScene extends Phaser.Scene {
     this.player.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, platforms);
 
+    this.hook = new Hook(this, this.player, {
+      solidHit: (line) => this.firstSolid(line),
+      enemyHit: (line) => this.firstEnemy(line),
+      isSolidAlive: (rect) => this.solids.includes(rect),
+    });
+
     // Shurikens: one pool per side, so friendly fire is impossible by construction.
     this.playerShurikens = this.physics.add.group({ classType: Shuriken, maxSize: SHURIKEN.maxActive });
     this.enemyShurikens = this.physics.add.group({ classType: Shuriken, maxSize: 20 });
@@ -162,6 +170,9 @@ export class GameScene extends Phaser.Scene {
     kb.on('keydown-Q', (e: KeyboardEvent) => {
       if (!e.metaKey && !e.ctrlKey && !e.repeat) this.summonLog();
     });
+    kb.on('keydown-F', (e: KeyboardEvent) => {
+      if (!e.metaKey && !e.ctrlKey && !e.repeat) this.useHook();
+    });
     kb.on('keydown-J', () => this.slash());
     kb.on('keydown-SHIFT', () => this.dash());
 
@@ -179,6 +190,7 @@ export class GameScene extends Phaser.Scene {
     const event = this.player.step(input, delta);
     if (event === 'jump') this.sound.play('jump', { volume: 0.5 });
     if (event === 'land') this.sound.play('land', { volume: 0.5 });
+    if (this.hook.step(delta) === 'hit') this.sound.play('hookhit', { volume: 0.5 });
     this.resolveMeleeHits();
 
     const target = this.player.dead ? null : this.player.body.center;
@@ -217,6 +229,24 @@ export class GameScene extends Phaser.Scene {
       this.sound.play('land', { volume: 0.7, rate: 1.6 });
     }
     return true;
+  }
+
+  private useHook() {
+    if (this.state !== 'playing' || (this.player.busy && !this.player.rope)) return;
+    const pointer = this.input.activePointer;
+    const aim = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    if (this.hook.use(aim.x, aim.y)) this.sound.play('hook', { volume: 0.5 });
+  }
+
+  private firstEnemy(line: Phaser.Geom.Line): Enemy | null {
+    let best: Enemy | null = null;
+    let bestDist = Infinity;
+    for (const e of this.enemies.getChildren() as Enemy[]) {
+      const d = Phaser.Math.Distance.Between(line.x1, line.y1, e.body.center.x, e.body.center.y);
+      const box = new Phaser.Geom.Rectangle(e.body.x, e.body.y, e.body.width, e.body.height);
+      if (!e.dead && d < bestDist && Phaser.Geom.Intersects.LineToRectangle(line, box)) [best, bestDist] = [e, d];
+    }
+    return best;
   }
 
   /** Summons a log at the mouse, if there is wood and room for it. */
@@ -327,7 +357,7 @@ export class GameScene extends Phaser.Scene {
       (a, b) => {
         if (this.player.hurt(pick(a, b, Enemy).body.center.x, ENEMY.contactDamage)) this.onPlayerHit();
       },
-      (a, b) => !pick(a, b, Enemy).dead && !this.player.invulnerable,
+      (a, b) => !pick(a, b, Enemy).dead && !pick(a, b, Enemy).helpless && !this.player.invulnerable,
     );
   }
 
@@ -478,14 +508,20 @@ export class GameScene extends Phaser.Scene {
 
   /** Nearest point where `line` enters a platform, measured from `from`, or null. */
   private firstSolidHit(line: Phaser.Geom.Line, from: Phaser.Types.Math.Vector2Like) {
-    let best: Phaser.Math.Vector2 | null = null;
+    const hit = this.firstSolid(line, from);
+    return hit && new Phaser.Math.Vector2(hit.x, hit.y);
+  }
+
+  /** The same, also telling which platform it was. Measured from the line's start by default. */
+  private firstSolid(line: Phaser.Geom.Line, from: Phaser.Types.Math.Vector2Like = { x: line.x1, y: line.y1 }) {
+    let best: { x: number; y: number; rect: Phaser.Geom.Rectangle } | null = null;
     let bestDist = Infinity;
     for (const rect of this.solids) {
       for (const pt of Phaser.Geom.Intersects.GetLineToRectangle(line, rect)) {
-        const d = Phaser.Math.Distance.Between(from.x, from.y, pt.x, pt.y);
+        const d = Phaser.Math.Distance.Between(from.x ?? 0, from.y ?? 0, pt.x, pt.y);
         if (d < bestDist) {
           bestDist = d;
-          best = new Phaser.Math.Vector2(pt.x, pt.y);
+          best = { x: pt.x, y: pt.y, rect };
         }
       }
     }
