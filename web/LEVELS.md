@@ -17,7 +17,7 @@ made to the file show up in the running game right away.
   ],
   "trees": [
     { "at": [1, 24], "layer": "back", "scale": 0.9 },
-    { "at": [50, 24], "layer": "front", "scale": 1.3, "flip": true }
+    { "at": [50, 24], "layer": "gnaw", "scale": 1.3, "flip": true }
   ],
   "tiles": [
     "..........",
@@ -45,8 +45,8 @@ made to the file show up in the running game right away.
   - `patrol`: optional, `[fromColumn, toColumn]`. Without it, the enemy walks the whole stretch of
     ground it stands on.
 - **`trees`**: decoration.
-  - `layer`: `back` trees are dimmed and stand behind everything; `front` trees stand in front of
-    the characters and are see-through.
+  - `layer`: `back` trees are dimmed and stand behind everything; `gnaw` trees keep
+    their full colours and can be gnawed for wood (hold R; 3 pieces, then a stump is left).
   - `scale`: optional, from 0.3 to 3, default 1.
   - `flip`: optional, true or false.
 - **Pits:** falling out of the bottom of a level costs the beaver a heart and sends it back to the
@@ -63,14 +63,14 @@ Run `npm run dev`, start the game, and press **E** in a level.
 
 | Input | Action |
 |---|---|
-| 1–8 or toolbar | Pick a brush: Earth, Wood, Erase, Player, Purple, Black, Tree, Front tree |
+| 1–8 or toolbar | Pick a brush: Earth, Wood, Erase, Player, Purple, Black, Tree, Gnaw tree |
 | Left click / drag | Paint tiles or place things. Dragging an existing thing moves it; dragging a patrol end changes the patrol. |
 | Right click / drag | Erase tiles, or delete a thing. On a patrol end, it resets the patrol to automatic. |
 | Middle drag, mouse wheel, WASD / arrows | Scroll the view (hold Shift to scroll faster) |
 | Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z | Undo, redo |
 | G | Show or hide the grid (a stronger line every 10 tiles) |
 | R | Reset the hovered enemy's patrol to automatic |
-| F, Shift+F | Flip the hovered tree, or move it between the back and front layers |
+| F, Shift+F | Flip the hovered tree, or move it between the back and gnaw layers |
 | + / − or toolbar | Make the level 5 columns wider or narrower (on the right). The toolbar also changes height (rows are added at the top). |
 | E, or P | Play from the start, or play from the cell under the cursor |
 
@@ -96,7 +96,7 @@ npm run levels render         # schematic PNGs in level-previews/ (needs ImageMa
 | `b` | a black enemy |
 | `~` | a patrol range |
 | `t` | a back tree |
-| `T` | a front tree |
+| `T` | a gnawable tree |
 
 ## Adding a level
 

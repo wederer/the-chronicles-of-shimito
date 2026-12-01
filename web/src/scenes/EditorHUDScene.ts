@@ -4,7 +4,7 @@ import { BRUSHES, HUD_BAR_HEIGHT, type EditorScene } from './EditorScene';
 
 const HELP =
   'Left: paint / place, drag things to move · Right: erase / delete · Middle-drag, wheel, WASD: scroll (Shift: faster)\n' +
-  'Ctrl/Cmd+Z undo, +Shift redo · G grid · R auto patrol · F flip tree, Shift+F front/back · +/− width · E play · P play from cursor · B report';
+  'Ctrl/Cmd+Z undo, +Shift redo · G grid · R auto patrol · F flip tree, Shift+F gnawable · +/− width · E play · P play from cursor · B report';
 
 /** Editor toolbar and status, drawn at native resolution over the zoomed EditorScene. */
 export class EditorHUDScene extends Phaser.Scene {

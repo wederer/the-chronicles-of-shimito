@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
-import { DASH, ENEMY, SHURIKEN, SWORD, TREES, VIEW_HEIGHT, ZOOM } from '../config';
+import { DASH, ENEMY, GNAW, SHURIKEN, SWORD, VIEW_HEIGHT, ZOOM } from '../config';
 import { Enemy } from '../entities/Enemy';
+import { GnawTree } from '../entities/GnawTree';
 import { Player, type PlayerInput } from '../entities/Player';
 import { Shuriken } from '../entities/Shuriken';
 import { feetOf, levelSize, patrolOf, solidRects } from '../levels/format';
@@ -14,7 +15,7 @@ export type GameStart = { levelKey?: string; spawn?: { x: number; y: number }; n
 
 const ENEMY_SHURIKEN_TINT = 0xff8080;
 // Cooldown bars under the feet.
-const BAR = { width: 44, height: 4, gap: 3, dashColor: 0xffffff, slashColor: 0x3fa9ff };
+const BAR = { width: 44, height: 4, gap: 3, dashColor: 0xffffff, slashColor: 0x3fa9ff, gnawColor: 0xd9a05b };
 
 /**
  * A level: run and jump, throw shurikens, fight ninja beavers, sword and dash. Enter resets the
@@ -34,8 +35,13 @@ export class GameScene extends Phaser.Scene {
   private enemyShurikens!: Phaser.Physics.Arcade.Group;
   private solids: Phaser.Geom.Rectangle[] = []; // platform rectangles, for spawn checks
   private lastThrowAt = -Infinity;
+  private trees: GnawTree[] = [];
+  private wood = 0;
+  private gnawing: GnawTree | null = null;
+  private nextGnawSoundAt = 0;
+  private hintText!: Phaser.GameObjects.Text;
   private state: State = 'playing';
-  private keys!: Record<'left' | 'right' | 'a' | 'd' | 'space' | 'w' | 'up' | 's' | 'down', Phaser.Input.Keyboard.Key>;
+  private keys!: Record<'left' | 'right' | 'a' | 'd' | 'space' | 'w' | 'up' | 's' | 'down' | 'r', Phaser.Input.Keyboard.Key>;
   // Enemies already hit by the current slash/dash (each attack hits an enemy at most once).
   private struck = new Set<Enemy>();
   private struckAttackId = -1;
@@ -60,6 +66,8 @@ export class GameScene extends Phaser.Scene {
     this.struck.clear();
     this.struckAttackId = -1;
     this.lastThrowAt = -Infinity;
+    this.wood = 0;
+    this.gnawing = null;
     this.state = 'playing';
 
     const { width, height } = levelSize(level);
@@ -71,6 +79,7 @@ export class GameScene extends Phaser.Scene {
 
     // Backgrounds, trees and the drawn tile grid.
     this.view = new LevelView(this, level);
+    this.trees = this.view.gnawTrees.map(({ img, groundY }) => new GnawTree(this, img, groundY));
 
     // Solid tiles, merged into rectangles: static bodies, and the shapes for line-of-sight checks.
     const platforms = this.physics.add.staticGroup();
@@ -111,6 +120,7 @@ export class GameScene extends Phaser.Scene {
 
     this.cooldownGfx = this.add.graphics().setDepth(6);
     this.debugGfx = this.add.graphics().setDepth(9);
+    this.hintText = this.add.text(0, 0, 'Hold R', { fontSize: '14px', color: '#ffffff' }).setOrigin(0.5, 1).setResolution(2).setStroke('#000', 4).setDepth(8).setVisible(false);
 
     // Keep the beaver near the middle of the screen (the original locked it at screen x = 400).
     const cam = this.cameras.main;
@@ -121,7 +131,7 @@ export class GameScene extends Phaser.Scene {
     this.scene.launch('UI'); // (re)starts the HUD on top of this scene
 
     const kb = this.input.keyboard!;
-    this.keys = kb.addKeys({ left: 'LEFT', right: 'RIGHT', a: 'A', d: 'D', space: 'SPACE', w: 'W', up: 'UP', s: 'S', down: 'DOWN' }) as typeof this.keys;
+    this.keys = kb.addKeys({ left: 'LEFT', right: 'RIGHT', a: 'A', d: 'D', space: 'SPACE', w: 'W', up: 'UP', s: 'S', down: 'DOWN', r: 'R' }) as typeof this.keys;
     kb.on('keydown-ENTER', () => {
       if (this.state === 'playing') this.player.placeFeetAt(this.spawn.x, this.spawn.y);
       else this.scene.restart(this.start);
@@ -158,6 +168,7 @@ export class GameScene extends Phaser.Scene {
       right: k.right.isDown || k.d.isDown,
       jump: k.space.isDown || k.w.isDown || k.up.isDown,
     };
+    input.gnaw = this.updateGnawing(time, delta);
     const event = this.player.step(input, delta);
     if (event === 'jump') this.sound.play('jump', { volume: 0.5 });
     if (event === 'land') this.sound.play('land', { volume: 0.5 });
@@ -175,17 +186,29 @@ export class GameScene extends Phaser.Scene {
     this.view.update(this.cameras.main.scrollX, delta);
 
     this.drawCooldowns();
-    this.fadeFrontTrees(delta);
     if (this.debugOn) this.drawDebug();
   }
 
-  /** Foreground trees turn see-through while the beaver is behind one. */
-  private fadeFrontTrees(deltaMs: number) {
-    const c = this.player.body.center;
-    for (const tree of this.view.frontTrees) {
-      const target = tree.getBounds().contains(c.x, c.y) ? TREES.frontAlphaBehind : TREES.frontAlpha;
-      tree.setAlpha(Phaser.Math.Linear(tree.alpha, target, Math.min(1, deltaMs / 80)));
+  /** Holding R at a gnawable tree gnaws wood off it. Returns whether the beaver is gnawing. */
+  private updateGnawing(time: number, delta: number) {
+    const p = this.player;
+    const c = p.body.center;
+    const tree = p.busy || !p.onGround ? undefined : this.trees.find((t) => t.inReach(c.x, p.body.bottom));
+    this.gnawing = tree && this.keys.r.isDown && this.state === 'playing' ? tree : null;
+    this.hintText.setVisible(!!tree && !this.gnawing);
+    if (tree) this.hintText.setPosition(tree.trunkX, p.body.top - 14);
+    if (!this.gnawing) return false;
+
+    p.faceToward(this.gnawing.trunkX, 100);
+    if (time >= this.nextGnawSoundAt) {
+      this.nextGnawSoundAt = time + GNAW.soundMs;
+      this.sound.play('gnaw', { volume: 0.5 });
     }
+    if (this.gnawing.gnaw(delta, c.x < this.gnawing.trunkX)) {
+      this.wood++;
+      this.sound.play('land', { volume: 0.7, rate: 1.6 });
+    }
+    return true;
   }
 
   /** Where the player is, for bug reports (see src/report). */
@@ -205,6 +228,7 @@ export class GameScene extends Phaser.Scene {
     const b = p.body;
     return {
       hp: p.hp,
+      wood: this.wood,
       enemiesLeft: (this.enemies.getChildren() as Enemy[]).filter((e) => !e.dead).length,
       state: this.state,
       debugLines: this.debugOn
@@ -430,7 +454,9 @@ export class GameScene extends Phaser.Scene {
     if (p.dead) return;
     const x = p.body.center.x - BAR.width / 2;
     let y = p.body.bottom + 5;
-    for (const [ready, color] of [[p.dashReadiness, BAR.dashColor], [p.slashReadiness, BAR.slashColor]] as const) {
+    const bars: [number, number][] = [[p.dashReadiness, BAR.dashColor], [p.slashReadiness, BAR.slashColor]];
+    if (this.gnawing) bars.push([this.gnawing.progress, BAR.gnawColor]);
+    for (const [ready, color] of bars) {
       if (ready < 1) {
         g.fillStyle(0x000000, 0.6).fillRect(x - 1, y - 1, BAR.width + 2, BAR.height + 2);
         g.fillStyle(color, 1).fillRect(x, y, BAR.width * ready, BAR.height);

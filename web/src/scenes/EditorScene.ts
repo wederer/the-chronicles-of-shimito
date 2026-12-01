@@ -24,7 +24,7 @@ import type { ReportContext } from '../report/report';
 
 export type EditorStart = { levelKey?: string; scrollX?: number; scrollY?: number; level?: LevelData; notice?: string };
 
-type Place = 'player' | 'purple' | 'black' | 'back' | 'front';
+type Place = 'player' | 'purple' | 'black' | 'back' | 'gnaw';
 export const BRUSHES: { label: string; tile?: TileChar; place?: Place }[] = [
   { label: 'Earth', tile: '#' },
   { label: 'Wood', tile: '=' },
@@ -33,7 +33,7 @@ export const BRUSHES: { label: string; tile?: TileChar; place?: Place }[] = [
   { label: 'Purple', place: 'purple' },
   { label: 'Black', place: 'black' },
   { label: 'Tree', place: 'back' },
-  { label: 'Front tree', place: 'front' },
+  { label: 'Gnaw tree', place: 'gnaw' },
 ];
 
 type Target =
@@ -415,7 +415,7 @@ export class EditorScene extends Phaser.Scene {
         return this.editHovered((t) => {
           if (t.kind !== 'tree') return false;
           const tree = this.level.trees[t.index];
-          if (e.shiftKey) tree.layer = tree.layer === 'back' ? 'front' : 'back';
+          if (e.shiftKey) tree.layer = tree.layer === 'back' ? 'gnaw' : 'back';
           else if (tree.flip) delete tree.flip;
           else tree.flip = true;
           return true;
@@ -591,7 +591,7 @@ export class EditorScene extends Phaser.Scene {
     }
     for (const t of lv.trees) {
       const f = feetOf(lv, t.at);
-      g.fillStyle(t.layer === 'front' ? 0xff9a3c : 0x5fd35f, 1).lineStyle(2, 0x000000, 1);
+      g.fillStyle(t.layer === 'gnaw' ? 0xff9a3c : 0x5fd35f, 1).lineStyle(2, 0x000000, 1);
       g.fillCircle(f.x, f.y - T / 2, 5).strokeCircle(f.x, f.y - T / 2, 5);
     }
   }

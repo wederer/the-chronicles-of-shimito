@@ -89,11 +89,17 @@ export const SHURIKEN = {
 export const PARALLAX = { bg1: 0, bg2: 0.2, bg3: 0.5, bg4: 1 };
 
 // Trees (the single tree from the original art, prepared at 2.5x). Background trees stand behind
-// everything and are dimmed for depth; foreground trees are drawn in front of the characters.
+// everything and are dimmed for depth; trees that can be gnawed keep their full colours.
 export const TREES = {
   backTint: 0x8f96b4, // darker and bluer than the foreground: reads as further away in the night
-  frontAlpha: 0.85, // slightly see-through so nothing important is fully hidden
-  frontAlphaBehind: 0.45, // while the beaver is behind a foreground tree
+};
+// Gnawing wood from trees (hold R).
+export const GNAW = {
+  woodPerTree: 3, // then only a stump is left
+  msPerWood: 1000,
+  reachX: 60, // px between the beaver's centre and the trunk's
+  reachY: 30,
+  soundMs: 220,
 };
 /** In-game "report a bug or idea" (src/report): issues go to this GitHub repo. */
 export const REPORT = { repo: 'wederer/the-chronicles-of-shimito', maxTitle: 120, maxDescription: 1500 };

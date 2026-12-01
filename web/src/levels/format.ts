@@ -16,7 +16,7 @@ export const TILES = {
 export type TileChar = keyof typeof TILES;
 
 export const ENEMY_KINDS = ['purple', 'black'] as const;
-export const TREE_LAYERS = ['back', 'front'] as const;
+export const TREE_LAYERS = ['back', 'gnaw'] as const;
 
 /** [column, row]: the cell an entity stands in. Its feet are on the bottom edge of that cell. */
 export type Cell = [number, number];
@@ -260,7 +260,7 @@ export function formatLevel(level: LevelData): string {
 
 /**
  * The grid with column/row numbers and the entities drawn in, for reading a level in a terminal:
- * P player, p purple ninja, b black ninja, ~ patrol range, t back tree, T front tree.
+ * P player, p purple ninja, b black ninja, ~ patrol range, t back tree, T gnawable tree.
  */
 export function textMap(level: LevelData): string {
   const { cols } = levelSize(level);
@@ -272,7 +272,7 @@ export function textMap(level: LevelData): string {
     const [from, to] = patrolOf(level, e);
     for (let c = from; c <= to; c++) if (grid[e.at[1]]?.[c] === '.') grid[e.at[1]][c] = '~';
   }
-  for (const t of level.trees) put(t.at, t.layer === 'front' ? 'T' : 't');
+  for (const t of level.trees) put(t.at, t.layer === 'gnaw' ? 'T' : 't');
   for (const e of level.enemies) put(e.at, e.kind === 'black' ? 'b' : 'p');
   put(level.player, 'P');
 

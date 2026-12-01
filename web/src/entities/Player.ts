@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { DASH, PHYSICS, PLAYER, SWORD } from '../config';
 import { applyFacing, flashHit, knockback, placeFeetAt, turn, type BodyBox } from './common';
 
-export type PlayerInput = { left: boolean; right: boolean; jump: boolean };
+export type PlayerInput = { left: boolean; right: boolean; jump: boolean; gnaw?: boolean };
 
 // Hitbox inside the 191x137 hi-res frame (torso + head, without tail and headband ends),
 // for the right-facing art. When facing left the art is mirrored, so the offset is mirrored too.
@@ -101,7 +101,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return 1 - this.slashCooldownMs / (SWORD.durationMs + SWORD.cooldownMs);
   }
 
-  private get busy() {
+  get busy() {
     return this.dead || this.hurtMs > 0 || this.slashing || this.dashing;
   }
 
@@ -241,7 +241,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const jumpPressed = jumpHeld && !this.jumpWasDown;
     this.jumpWasDown = jumpHeld;
     // While dead, knocked back or slashing, ignore input; deceleration still applies.
-    const locked = this.dead || this.hurtMs > 0 || this.slashing;
+    const locked = this.dead || this.hurtMs > 0 || this.slashing || !!input.gnaw;
     const dir = locked ? 0 : (input.right ? 1 : 0) - (input.left ? 1 : 0);
 
     // --- Horizontal: move toward the target speed with separate accel / turn / stop rates. ---
@@ -277,7 +277,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (onGround && !this.wasOnGround && event === null) event = 'land';
     this.wasOnGround = onGround;
 
-    if (!this.dead && !this.slashing) this.updateAnimation(onGround);
+    if (input.gnaw && !this.dead) {
+      this.anims.play('biber-walk', true); // the head bobs: the closest art there is to gnawing
+      this.anims.timeScale = 0.6;
+    } else if (!this.dead && !this.slashing) this.updateAnimation(onGround);
     return event;
   }
 
