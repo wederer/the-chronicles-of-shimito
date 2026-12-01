@@ -202,12 +202,14 @@ export class GameScene extends Phaser.Scene {
     const target = this.player.dead ? null : this.player.body.center;
     for (const enemy of this.enemies.getChildren() as Enemy[]) {
       const req = enemy.step(time, delta, target);
-      if (req) {
+      if (req?.kind === 'slash') this.sound.play('dash', { volume: 0.25, rate: 2 });
+      else if (req) {
         this.spawnShuriken(this.enemyShurikens, enemy.body.center, req.fromX, req.fromY, req.targetX, req.targetY, ENEMY.shurikenSpeed)?.setTint(ENEMY_SHURIKEN_TINT);
       }
     }
 
     this.updateLogs(delta);
+    this.resolveEnemySlashes();
     this.checkFallOut();
     this.view.update(this.cameras.main.scrollX, delta);
 
@@ -359,6 +361,11 @@ export class GameScene extends Phaser.Scene {
       (a, b) => {
         const s = pick(a, b, Shuriken);
         const enemy = pick(a, b, Enemy);
+        if (enemy.tryBlock(s.body.velocity.x)) {
+          s.release();
+          this.sound.play('block', { volume: 0.5 });
+          return;
+        }
         const killed = enemy.hurt(s.x);
         s.release();
         this.sound.play('land', { volume: 0.6, rate: 1.8 });
@@ -441,6 +448,19 @@ export class GameScene extends Phaser.Scene {
           this.sound.play('land', { volume: 0.5, rate: 2.4 });
         }
       }
+    }
+  }
+
+  /** Enemy swords: hit the player once per slash, not through walls. */
+  private resolveEnemySlashes() {
+    const b = this.player.body;
+    const box = new Phaser.Geom.Rectangle(b.x, b.y, b.width, b.height);
+    for (const enemy of this.enemies.getChildren() as Enemy[]) {
+      const arc = enemy.slashHitbox();
+      if (!arc || !Phaser.Geom.Intersects.RectangleToRectangle(arc, box) || this.solidBetween(enemy.body.center, b.center)) continue;
+      if (!this.player.hurt(enemy.body.center.x, ENEMY.sword.damage)) continue;
+      enemy.markSlashHit();
+      this.onPlayerHit();
     }
   }
 
