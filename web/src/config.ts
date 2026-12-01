@@ -129,7 +129,7 @@ export const HOOK = {
   speed: 1800,
   returnSpeed: 2600,
   swingAccel: 700, // px/s² along the swing while holding left/right in the air
-  reelAccel: 3000, // px/s² toward the hook
+  reelAccelMs: 270, // from standing still to reelSpeed
   reelSpeed: 800,
   arriveDistance: 60, // reeling ends this close to the hook (the beaver's half height plus a bit)
   blockedMs: 120, // …or after being stuck against something this long

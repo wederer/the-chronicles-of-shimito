@@ -1,5 +1,5 @@
-/** Styles of the report form (injected once). Dark panel and orange accent like the title screen. */
-export const REPORT_CSS = `
+/** Styles of the report form and the settings menu (injected once). Dark panel and orange accent like the title screen. */
+export const OVERLAY_CSS = `
 .rp-backdrop {
   position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
   padding: 16px; background: rgba(5, 6, 14, 0.72); font: 15px/1.4 system-ui, -apple-system, sans-serif; color: #f3f3f6;
@@ -39,5 +39,21 @@ export const REPORT_CSS = `
 .rp-btn { border-radius: 7px; padding: 8px 16px; }
 .rp-primary { background: #ff8c1a; color: #000; font-weight: 700; }
 .rp-btn:disabled { opacity: .6; cursor: wait; }
-.rp-seg:focus-visible, .rp-tool:focus-visible, .rp-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.rp-btn:disabled, .rp-seg:disabled { cursor: not-allowed; opacity: .45; }
+.rp-note pre { max-height: 140px; overflow: auto; margin: 6px 0 0; padding: 8px; background: #11131c; border-radius: 6px; font-size: 12px; white-space: pre-wrap; }
+.rp-settings { width: min(720px, 100%); display: flex; flex-direction: column; }
+.rp-settings h2 { margin-bottom: 6px; }
+.rp-crumbs { margin-bottom: 10px; color: #a4a8bb; }
+.rp-crumb { font: inherit; color: #ffb366; background: none; border: 0; padding: 2px 0; cursor: pointer; }
+.rp-crumb:disabled { color: #f3f3f6; cursor: default; font-weight: 600; }
+.rp-list { overflow: auto; min-height: 120px; }
+.rp-item { display: flex; justify-content: space-between; width: 100%; margin-bottom: 4px; padding: 9px 12px; font: inherit; color: inherit; text-align: left; background: #2c2f40; border: 0; border-radius: 6px; cursor: pointer; }
+.rp-item:hover { background: #3a3e54; }
+.rp-param { display: grid; grid-template-columns: minmax(0, 1fr) 150px 92px 48px 36px; gap: 8px; align-items: center; padding: 4px 8px; border-left: 3px solid transparent; }
+.rp-param.rp-changed { border-left-color: #ff8c1a; background: rgba(255,140,26,.08); }
+.rp-param input[type=range] { width: 100%; accent-color: #ff8c1a; }
+.rp-number { padding: 4px 6px; }
+.rp-settings .rp-actions { flex-wrap: wrap; }
+@media (max-width: 620px) { .rp-param { grid-template-columns: 1fr 92px 48px 36px; } .rp-param .rp-name { grid-column: 1 / -1; } }
+.rp-item:focus-visible, .rp-crumb:focus-visible, .rp-seg:focus-visible, .rp-tool:focus-visible, .rp-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 `;

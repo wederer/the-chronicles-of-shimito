@@ -7,7 +7,11 @@ import { TitleScene } from './scenes/TitleScene';
 import { UIScene } from './scenes/UIScene';
 import { EditorScene } from './scenes/EditorScene';
 import { EditorHUDScene } from './scenes/EditorHUDScene';
+import { installSettings } from './settings/menu';
+import { loadSettings } from './settings/store';
 import { installReporter } from './report/report';
+
+loadSettings(); // before anything reads config values
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -31,6 +35,11 @@ installReporter(game, () => {
   if (scenes.isActive('Editor')) return (scenes.getScene('Editor') as EditorScene).reportContext();
   if (scenes.isActive('Title')) return { where: 'title screen' };
   return { where: scenes.getScenes(true).map((s) => s.sys.settings.key).join(', ') || 'loading' };
+});
+
+// T anywhere (and a button on the title screen) opens the settings menu.
+installSettings(game, () => {
+  if (game.scene.isActive('Game')) (game.scene.getScene('Game') as GameScene).restartLevel();
 });
 
 // Handy for poking at the running game from the browser console during development.

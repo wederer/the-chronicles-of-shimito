@@ -27,6 +27,15 @@ Controls: A/D or ←/→ move, Space/W/↑ jump (hold for higher), left click th
 
 In dev builds the running game is available as `window.game` in the browser console.
 
+## Settings menu
+
+**T** (or the button on the title screen) pauses the game and opens the tuning values in tiers, for
+example Hookshot › Shooting › Distance. Changes apply right away (those marked ↻ after a level
+restart) and are remembered in this browser only. "Report changed values" opens the report form
+below with a list of `name in config.ts: default -> new`; bug and idea reports include that list too.
+`src/settings/schema.ts` defines the menu: a new value in `config.ts` needs a line there.
+The pausing, hotkeys and dialog shared with the report form are in `src/ui/`.
+
 ## Bug reports and ideas
 
 Players press **B** (or F8), or click "Report a bug or idea" on the title screen. The game pauses and
@@ -36,7 +45,7 @@ prefilled "new issue" page for `wederer/the-chronicles-of-shimito` (`REPORT` in 
 the player submits it with their own GitHub account. A link cannot carry an image, so the marked-up
 screenshot is copied to the clipboard first (or downloaded if that fails) for the player to paste.
 The issue text gets the game version (commit), where in the game it was reported, and the browser.
-`.github/workflows/label-issues.yml` labels new issues from their `[Bug]` / `[Idea]` title prefix.
+`.github/workflows/label-issues.yml` labels new issues from their `[Bug]` / `[Idea]` / `[Settings]` title prefix.
 
 ## Deploy
 

@@ -32,7 +32,8 @@ dev builds expose the game as `window.game`; stepping frames with `game.loop.sle
 ## How the game is put together
 
 - `web/src/config.ts`: all tuning values (movement, dash, sword, enemies, shurikens, parallax).
-  Change numbers here, not in the entity code.
+  Change numbers here, not in the entity code. New ones also need a line in
+  `settings/schema.ts`, so that the settings menu (T) shows them.
 - Scenes (`web/src/scenes/`): Boot → Preload → Title → Game (+ UI for the HUD); Editor (+ EditorHUD)
   in dev builds.
 - The canvas is 1280×720; the game camera zooms 1.2× because the level art is 600 px tall. The HUD
@@ -58,8 +59,10 @@ dev builds expose the game as `window.game`; stepping frames with `game.loop.sle
 
 Players report from inside the game (`web/src/report/`). Such issues have:
 
-- a title starting with `[Bug]` or `[Idea]` (a workflow turns that into the `bug` / `enhancement`
-  label);
+- a title starting with `[Bug]`, `[Idea]` or `[Settings]` (a workflow turns that into the `bug` /
+  `enhancement` label). Changed settings are listed as `HOOK.range: 440 -> 500`: names and values
+  from `web/src/config.ts`. For `[Settings]` issues they are the request: put them into `config.ts`.
+  In other issues they only say how the reporter was playing;
 - the player's description, then usually a pasted screenshot of the game. **Red ellipses and red text
   with a white outline on the screenshot are the reporter's annotations**, pointing at the problem;
   they are not part of the game;

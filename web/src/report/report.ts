@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { REPORT } from '../config';
-import { REPORT_CSS } from './style';
+import { changeLines } from '../settings/store';
+import { download, el, holdGame, onHotkey, overlayOpen, showPanel } from '../ui/overlay';
 
 /**
  * In-game "report a bug or idea": pauses the game, shows a screenshot to mark up (circles and
@@ -9,12 +10,22 @@ import { REPORT_CSS } from './style';
  * cannot carry an image, so the marked-up screenshot is copied to the clipboard (or downloaded)
  * for the player to paste into the issue.
  *
- * Bug/idea is sent as a "[Bug]" / "[Idea]" title prefix; .github/workflows/label-issues.yml turns
+ * Settings changed in the settings menu are listed in every issue; the kind "settings" is for
+ * reporting just those.
+ *
+ * The kind is sent as a "[Bug]" / "[Idea]" / "[Settings]" title prefix; .github/workflows/label-issues.yml turns
  * that into a label (the `labels` link parameter only works for people allowed to set labels).
  */
 
 type Shape = { type: 'ellipse'; x0: number; y0: number; x1: number; y1: number } | { type: 'text'; x: number; y: number; text: string };
-type Kind = 'bug' | 'idea';
+type Kind = 'bug' | 'idea' | 'settings';
+const KINDS: Record<Kind, { button: string; prefix: string; placeholder: string }> = {
+  bug: { button: '🐞 Bug', prefix: 'Bug', placeholder: 'Short summary, e.g. "Shuriken flies through the wall"' },
+  idea: { button: '💡 Idea', prefix: 'Idea', placeholder: 'Short summary, e.g. "Let the beaver swim"' },
+  settings: { button: '🎛 Settings', prefix: 'Settings', placeholder: 'Short summary, e.g. "Faster hookshot feels better"' },
+};
+// GitHub refuses links longer than about 8 KB.
+const MAX_URL = 7500;
 /**
  * Where the report was made. `cellAt` maps a screenshot pixel to a level cell (when a level is on
  * screen), so the issue can say in text which cells the marks point at: tools that cannot open
@@ -27,65 +38,30 @@ const TEXT_PX = 34; // annotation text size in screenshot pixels
 
 let game: Phaser.Game | null = null;
 let describeContext: () => ReportContext = () => ({ where: '' });
-let isOpen = false;
 
 /** Call once at startup: B (or F8) opens the report form from anywhere. */
 export function installReporter(g: Phaser.Game, context: () => ReportContext) {
   game = g;
   describeContext = context;
-  window.addEventListener('keydown', (e) => {
-    if (isOpen || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-    const target = e.target as HTMLElement | null;
-    if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
-    if (e.code === 'KeyB' || e.code === 'F8') {
-      e.preventDefault();
-      openReport();
-    }
-  });
+  onHotkey(['KeyB', 'F8'], () => openReport());
 }
 
 /** Takes a screenshot of the current frame, pauses the game and shows the form. */
-export function openReport() {
-  if (!game || isOpen) return;
-  isOpen = true;
+export function openReport(kind: Kind = 'bug') {
+  if (!game || overlayOpen()) return;
   const g = game;
   const where = describeContext();
   g.renderer.snapshot((snap) => {
-    const resume = pauseGame(g);
-    showForm(snap as HTMLImageElement, where, () => {
-      resume();
-      isOpen = false;
-    });
+    const resume = holdGame(g);
+    if (resume) showForm(snap as HTMLImageElement, where, kind, resume);
   });
-}
-
-/** Pauses every running scene and hands the keyboard to the page. Returns the undo. */
-function pauseGame(g: Phaser.Game) {
-  const scenes = g.scene.getScenes(true);
-  for (const s of scenes) s.scene.pause();
-  if (g.input.keyboard) g.input.keyboard.enabled = false;
-  return () => {
-    if (g.input.keyboard) g.input.keyboard.enabled = true;
-    for (const s of scenes) {
-      s.input.keyboard?.resetKeys(); // keys pressed while the form was open must not stick
-      s.scene.resume();
-    }
-  };
 }
 
 // --- The form ---------------------------------------------------------------------------------------
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { className?: string } = {}, ...children: (Node | string)[]) {
-  const node = document.createElement(tag);
-  Object.assign(node, props);
-  node.append(...children);
-  return node;
-}
-
-function showForm(snapshot: HTMLImageElement, where: ReportContext, onClose: () => void) {
-  if (!document.getElementById('rp-style')) document.head.append(el('style', { id: 'rp-style', textContent: REPORT_CSS }));
-
-  let kind: Kind = 'bug';
+function showForm(snapshot: HTMLImageElement, where: ReportContext, startKind: Kind, onClose: () => void) {
+  const settings = changeLines();
+  let kind = startKind;
   let tool: 'circle' | 'text' = 'circle';
   let shapes: Shape[] = [];
   let draft: Shape | null = null;
@@ -99,16 +75,17 @@ function showForm(snapshot: HTMLImageElement, where: ReportContext, onClose: () 
     for (const s of draft ? [...shapes, draft] : shapes) drawShape(ctx, s);
   };
 
-  const kindButtons = (['bug', 'idea'] as const).map((k) =>
-    el('button', { type: 'button', className: 'rp-seg', textContent: k === 'bug' ? '🐞 Bug' : '💡 Idea', onclick: () => setKind(k) }),
+  const kinds = Object.keys(KINDS) as Kind[];
+  const kindButtons = kinds.map((k) =>
+    el('button', { type: 'button', className: 'rp-seg', textContent: KINDS[k].button, disabled: k === 'settings' && settings.length === 0, onclick: () => setKind(k) }),
   );
   const setKind = (k: Kind) => {
     kind = k;
-    kindButtons.forEach((b, i) => b.classList.toggle('rp-on', (i === 0) === (k === 'bug')));
-    title.placeholder = k === 'bug' ? 'Short summary, e.g. "Shuriken flies through the wall"' : 'Short summary, e.g. "Let the beaver swim"';
+    kindButtons.forEach((b, i) => b.classList.toggle('rp-on', kinds[i] === k));
+    title.placeholder = KINDS[k].placeholder;
   };
 
-  const attach = el('input', { type: 'checkbox', checked: true });
+  const attach = el('input', { type: 'checkbox', checked: startKind !== 'settings' });
   const toolButtons = {
     circle: el('button', { type: 'button', className: 'rp-tool rp-on', textContent: '◯ Circle', onclick: () => setTool('circle') }),
     text: el('button', { type: 'button', className: 'rp-tool', textContent: 'T Text', onclick: () => setTool('text') }),
@@ -176,7 +153,15 @@ function showForm(snapshot: HTMLImageElement, where: ReportContext, onClose: () 
       );
       return;
     }
-    window.open(issueUrl(kind, title.value.trim(), description.value.trim(), attach.checked ? { shapes, width: canvas.width, height: canvas.height } : null, where), '_blank', 'noopener');
+    const shot = attach.checked ? { shapes, width: canvas.width, height: canvas.height } : null;
+    const link = (lines: string[]) => issueUrl(kind, title.value.trim(), description.value.trim(), shot, where, lines);
+    let url = link(settings);
+    if (url.length > MAX_URL) {
+      // Too many settings for a link: they go into a file to drag into the issue.
+      download(new Blob([settings.join('\n')], { type: 'text/plain' }), 'shimito-settings.txt');
+      url = link([`(${settings.length} values: please drag the downloaded file shimito-settings.txt here)`]);
+    }
+    window.open(url, '_blank', 'noopener');
     setStep('done', 'Thanks! Finish and submit the issue in the GitHub tab. You need to be logged in to GitHub.');
   };
   title.oninput = () => title.classList.remove('rp-invalid');
@@ -184,7 +169,7 @@ function showForm(snapshot: HTMLImageElement, where: ReportContext, onClose: () 
   const panel = el(
     'div',
     { className: 'rp-panel' },
-    el('h2', { textContent: 'Report a bug or idea' }),
+    el('h2', { textContent: 'Report a bug, an idea or settings' }),
     el('div', { className: 'rp-row' }, el('div', { className: 'rp-segs' }, ...kindButtons), el('label', { className: 'rp-check' }, attach, ' Attach screenshot')),
     shotSection,
     el('label', { className: 'rp-label', textContent: 'Title' }),
@@ -195,12 +180,12 @@ function showForm(snapshot: HTMLImageElement, where: ReportContext, onClose: () 
       className: 'rp-note',
       textContent: 'Opens a new issue on GitHub, where you submit it (you need a GitHub account). The game version, where you are in the game and your browser are added to the text.',
     }),
+    ...(settings.length
+      ? [el('details', { className: 'rp-note', open: startKind === 'settings' }, el('summary', { textContent: `Changed settings added to the issue (${settings.length})` }), el('pre', { textContent: settings.join('\n') }))]
+      : []),
     status,
     el('div', { className: 'rp-actions' }, cancel, primary),
   );
-  const root = el('div', { className: 'rp-backdrop' }, panel);
-  root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', 'true');
 
   // Drawing: drag for an ellipse; with the text tool, click to place a text box.
   const toImage = (e: PointerEvent) => {
@@ -253,21 +238,12 @@ function showForm(snapshot: HTMLImageElement, where: ReportContext, onClose: () 
     input.focus();
   };
 
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') close();
-  };
-  const close = () => {
-    root.remove();
-    window.removeEventListener('keydown', onKey);
-    onClose();
-  };
-  window.addEventListener('keydown', onKey);
-
-  setKind('bug');
+  shotSection.hidden = !attach.checked;
+  setKind(startKind);
   setTool('circle');
   setStep('compose');
   redraw();
-  document.body.append(root);
+  const close = showPanel(panel, onClose);
   title.focus();
 }
 
@@ -306,14 +282,11 @@ async function copyOrDownload(canvas: HTMLCanvasElement): Promise<boolean> {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
     return true;
   } catch {
-    const url = URL.createObjectURL(await blob);
-    el('a', { href: url, download: `shimito-report-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.png` }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    download(await blob, `shimito-report-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.png`);
     return false;
   }
 }
 
-/** The prefilled "new issue" link. Only title and body: those work for every GitHub user. */
 /** "Game info" lines that put the screenshot and its marks on the level grid. */
 function markLines(shot: { shapes: Shape[]; width: number; height: number }, cellAt: NonNullable<ReportContext['cellAt']>) {
   const range = (x0: number, y0: number, x1: number, y1: number) => {
@@ -328,13 +301,15 @@ function markLines(shot: { shapes: Shape[]; width: number; height: number }, cel
   return lines;
 }
 
-function issueUrl(kind: Kind, title: string, description: string, shot: { shapes: Shape[]; width: number; height: number } | null, ctx: ReportContext) {
+/** The prefilled "new issue" link. Only title and body: those work for every GitHub user. */
+function issueUrl(kind: Kind, title: string, description: string, shot: { shapes: Shape[]; width: number; height: number } | null, ctx: ReportContext, settings: string[]) {
   const withScreenshot = shot !== null;
   const version = `${__APP_VERSION__} (built ${__BUILD_DATE__}${import.meta.env.DEV ? ', dev server with local changes' : ''})`;
   const body = [
     description || '_No description._',
     '',
     ...(withScreenshot ? ['**Screenshot:** <!-- paste the screenshot here: Cmd+V / Ctrl+V -->', '', ''] : []),
+    ...(settings.length ? ['**Changed settings** (name in config.ts: default -> new):', '```', ...settings, '```', ''] : []),
     '<details><summary>Game info</summary>',
     '',
     `- Version: ${version}`,
@@ -346,6 +321,6 @@ function issueUrl(kind: Kind, title: string, description: string, shot: { shapes
     '',
     '_Reported with the in-game report button._',
   ].join('\n');
-  const params = new URLSearchParams({ title: `[${kind === 'bug' ? 'Bug' : 'Idea'}] ${title}`, body });
+  const params = new URLSearchParams({ title: `[${KINDS[kind].prefix}] ${title}`, body });
   return `https://github.com/${REPORT.repo}/issues/new?${params}`;
 }

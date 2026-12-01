@@ -100,12 +100,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   /** 0 right after dashing → 1 when the dash is ready again. */
   get dashReadiness() {
-    return 1 - this.dashCooldownMs / (DASH.durationMs + DASH.cooldownMs);
+    return Math.max(0, 1 - this.dashCooldownMs / (DASH.durationMs + DASH.cooldownMs));
   }
 
   /** 0 right after slashing → 1 when the sword is ready again. */
   get slashReadiness() {
-    return 1 - this.slashCooldownMs / (SWORD.durationMs + SWORD.cooldownMs);
+    return Math.max(0, 1 - this.slashCooldownMs / (SWORD.durationMs + SWORD.cooldownMs));
   }
 
   get busy() {
@@ -202,8 +202,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       const b = this.body.blocked;
       this.reelBlockedMs = b.up || b.left || b.right ? this.reelBlockedMs + deltaMs : 0;
       this.body.setAllowGravity(false);
-      v.x = approach(v.x, -out.x * HOOK.reelSpeed, HOOK.reelAccel * dt);
-      v.y = approach(v.y, -out.y * HOOK.reelSpeed, HOOK.reelAccel * dt);
+      const accel = HOOK.reelSpeed / (HOOK.reelAccelMs / 1000);
+      v.x = approach(v.x, -out.x * HOOK.reelSpeed, accel * dt);
+      v.y = approach(v.y, -out.y * HOOK.reelSpeed, accel * dt);
       if (dist < HOOK.arriveDistance || this.reelBlockedMs > HOOK.blockedMs) this.releaseRope();
       return;
     }
@@ -277,6 +278,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   step(input: PlayerInput, deltaMs: number): 'jump' | 'land' | 'splash' | null {
     const dt = deltaMs / 1000;
     const body = this.body;
+    body.setMaxVelocityY(PLAYER.maxFallSpeed); // the settings menu can change it
     const onGround = this.onGround;
     let event: 'jump' | 'land' | 'splash' | null = null;
     const { waterY } = input;

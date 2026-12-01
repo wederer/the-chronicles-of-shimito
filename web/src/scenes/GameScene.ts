@@ -185,6 +185,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number) {
+    this.physics.world.gravity.y = PHYSICS.gravity; // the settings menu can change it
     const k = this.keys;
     const input: PlayerInput = {
       left: k.left.isDown || k.a.isDown,
@@ -318,6 +319,10 @@ export class GameScene extends Phaser.Scene {
       this.sound.play('poof', { volume: 0.35, rate: 1.3 });
       return false;
     });
+  }
+
+  restartLevel() {
+    this.scene.restart(this.start);
   }
 
   /** Where the player is, for bug reports (see src/report). */

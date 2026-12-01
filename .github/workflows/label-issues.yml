@@ -1,5 +1,5 @@
 # Labels issues from the in-game report button by their title prefix: "[Bug] …" gets "bug",
-# "[Idea] …" gets "enhancement". The game opens GitHub's new-issue page with a prefilled title,
+# "[Idea] …" and "[Settings] …" get "enhancement". The game opens GitHub's new-issue page with a prefilled title,
 # but the `labels` link parameter only works for people allowed to set labels; this runs with the
 # repository's own token, so it works for every reporter.
 name: Label reported issues
@@ -25,6 +25,6 @@ jobs:
         run: |
           case "$TITLE" in
             "[Bug]"*) gh issue edit "$NUMBER" --repo "$REPO" --add-label bug ;;
-            "[Idea]"*) gh issue edit "$NUMBER" --repo "$REPO" --add-label enhancement ;;
+            "[Idea]"* | "[Settings]"*) gh issue edit "$NUMBER" --repo "$REPO" --add-label enhancement ;;
             *) echo "No report prefix, nothing to do." ;;
           esac

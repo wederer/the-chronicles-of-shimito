@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { CLOUD_DRIFT, GAME_HEIGHT, GAME_WIDTH, PARALLAX, TREES, ZOOM } from '../config';
 import { ShishiOdoshi } from '../decor/ShishiOdoshi';
 import { openReport } from '../report/report';
+import { openSettings } from '../settings/menu';
 
 // The title is laid out in canvas pixels (1280x720) so the text stays crisp; the 600 px tall
 // level art is scaled by ZOOM to fill the height, exactly as the game camera does.
@@ -98,14 +99,19 @@ export class TitleScene extends Phaser.Scene {
 
     this.input.keyboard!.once('keydown-ENTER', () => this.start());
     this.input.keyboard!.once('keydown-SPACE', () => this.start());
-    // Report button, bottom left. Clicks on it must not also start the game.
-    const report = this.add
-      .text(12, GAME_HEIGHT - 10, '⚑ Report a bug or idea (B)', { fontSize: '16px', color: '#ffffff', backgroundColor: '#000000aa', padding: { x: 8, y: 5 } })
-      .setOrigin(0, 1)
-      .setInteractive({ useHandCursor: true })
-      .on('pointerover', () => report.setColor('#ffd34d'))
-      .on('pointerout', () => report.setColor('#ffffff'))
-      .on('pointerdown', () => openReport());
+    // Report and settings buttons, bottom left. Clicks on them must not also start the game.
+    const button = (x: number, label: string, action: () => void) => {
+      const t = this.add
+        .text(x, GAME_HEIGHT - 10, label, { fontSize: '16px', color: '#ffffff', backgroundColor: '#000000aa', padding: { x: 8, y: 5 } })
+        .setOrigin(0, 1)
+        .setInteractive({ useHandCursor: true })
+        .on('pointerover', () => t.setColor('#ffd34d'))
+        .on('pointerout', () => t.setColor('#ffffff'))
+        .on('pointerdown', action);
+      return t;
+    };
+    const report = button(12, '⚑ Report a bug or idea (B)', () => openReport());
+    button(report.x + report.width + 10, '⚙ Settings (T)', openSettings);
     this.input.on('pointerdown', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length === 0) this.start();
     });
