@@ -7,11 +7,12 @@
  * plugin can use it directly, without Phaser.
  */
 
-/** Tile characters. Anything that is not air is solid. */
+/** Tile characters. Anything that is not air or water is solid. */
 export const TILES = {
   '.': 'air',
   '#': 'earth (grass on top where open)',
   '=': 'wooden planks',
+  '~': 'water',
 } as const;
 export type TileChar = keyof typeof TILES;
 
@@ -53,7 +54,11 @@ export function tileAt(level: LevelData, col: number, row: number): TileChar | n
 /** Solid tile? Cells outside the grid count as air. */
 export function isSolid(level: LevelData, col: number, row: number) {
   const t = tileAt(level, col, row);
-  return t !== null && t !== '.';
+  return t !== null && t !== '.' && t !== '~';
+}
+
+export function isWater(level: LevelData, col: number, row: number) {
+  return tileAt(level, col, row) === '~';
 }
 
 /** Bottom-centre of a cell in world pixels: where an entity standing in it has its feet. */
@@ -66,7 +71,7 @@ export function feetOf(level: LevelData, [col, row]: Cell) {
  * below, without a gap or a wall in between.
  */
 export function walkableRun(level: LevelData, [col, row]: Cell): [number, number] {
-  const ok = (c: number) => !isSolid(level, c, row) && isSolid(level, c, row + 1);
+  const ok = (c: number) => tileAt(level, c, row) === '.' && isSolid(level, c, row + 1);
   let from = col;
   let to = col;
   while (ok(from - 1)) from--;
@@ -84,18 +89,27 @@ export function patrolOf(level: LevelData, enemy: EnemySpec): [number, number] {
  * line-of-sight checks: horizontal runs first, then identical runs in consecutive rows are joined.
  */
 export function solidRects(level: LevelData) {
+  return mergedRects(level, (ch) => ch !== '.' && ch !== '~');
+}
+
+/** Water tiles merged the same way. */
+export function waterRects(level: LevelData) {
+  return mergedRects(level, (ch) => ch === '~');
+}
+
+function mergedRects(level: LevelData, wanted: (ch: string) => boolean) {
   const rects: { col: number; row: number; cols: number; rows: number }[] = [];
   let open = new Map<string, (typeof rects)[number]>(); // "from:to" -> rect still growing downward
   level.tiles.forEach((line, row) => {
     const next = new Map<string, (typeof rects)[number]>();
     let c = 0;
     while (c < line.length) {
-      if (line[c] === '.') {
+      if (!wanted(line[c])) {
         c++;
         continue;
       }
       const start = c;
-      while (c < line.length && line[c] !== '.') c++;
+      while (c < line.length && wanted(line[c])) c++;
       const key = `${start}:${c}`;
       const above = open.get(key);
       if (above) {
@@ -178,6 +192,7 @@ export function validateLevel(raw: unknown): { level: LevelData | null; issues: 
       return false;
     }
     if (isSolid(grid, cell[0], cell[1])) error(where, `[${cell}] is inside a solid tile`);
+    else if (isWater(grid, cell[0], cell[1])) warn(where, `[${cell}] is in water`);
     else if (needsGround && !isSolid(grid, cell[0], cell[1] + 1)) warn(where, `[${cell}] has no ground below (falls on spawn)`);
     return true;
   };
@@ -260,7 +275,7 @@ export function formatLevel(level: LevelData): string {
 
 /**
  * The grid with column/row numbers and the entities drawn in, for reading a level in a terminal:
- * P player, p purple ninja, b black ninja, ~ patrol range, t back tree, T gnawable tree.
+ * P player, p purple ninja, b black ninja, - patrol range, t back tree, T gnawable tree.
  */
 export function textMap(level: LevelData): string {
   const { cols } = levelSize(level);
@@ -270,7 +285,7 @@ export function textMap(level: LevelData): string {
   };
   for (const e of level.enemies) {
     const [from, to] = patrolOf(level, e);
-    for (let c = from; c <= to; c++) if (grid[e.at[1]]?.[c] === '.') grid[e.at[1]][c] = '~';
+    for (let c = from; c <= to; c++) if (grid[e.at[1]]?.[c] === '.') grid[e.at[1]][c] = '-';
   }
   for (const t of level.trees) put(t.at, t.layer === 'gnaw' ? 'T' : 't');
   for (const e of level.enemies) put(e.at, e.kind === 'black' ? 'b' : 'p');

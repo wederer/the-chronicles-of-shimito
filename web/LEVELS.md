@@ -31,7 +31,8 @@ made to the file show up in the running game right away.
   - `.` is air.
   - `#` is earth. It gets grass where its top is open.
   - `=` is wooden planks.
-  - Every tile except air is solid.
+  - `~` is water: the beaver swims in it, enemies stay out of it.
+  - Earth and wood are solid.
 - **Size:** the size of a level is the size of its grid. Level 1 is 116 × 30 tiles of 20 px, which
   is 2320 × 600 px. One screen shows about 54 × 30 tiles. The beaver is about 2.5 tiles wide and
   5 tiles tall, and a full jump reaches about 7 tiles up.
@@ -63,7 +64,7 @@ Run `npm run dev`, start the game, and press **E** in a level.
 
 | Input | Action |
 |---|---|
-| 1–8 or toolbar | Pick a brush: Earth, Wood, Erase, Player, Purple, Black, Tree, Gnaw tree |
+| 1–9 or toolbar | Pick a brush: Earth, Wood, Erase, Water, Player, Purple, Black, Tree, Gnaw tree |
 | Left click / drag | Paint tiles or place things. Dragging an existing thing moves it; dragging a patrol end changes the patrol. |
 | Right click / drag | Erase tiles, or delete a thing. On a patrol end, it resets the patrol to automatic. |
 | Middle drag, mouse wheel, WASD / arrows | Scroll the view (hold Shift to scroll faster) |
@@ -94,7 +95,7 @@ npm run levels render         # schematic PNGs in level-previews/ (needs ImageMa
 | `P` | the player start |
 | `p` | a purple enemy |
 | `b` | a black enemy |
-| `~` | a patrol range |
+| `-` | a patrol range |
 | `t` | a back tree |
 | `T` | a gnawable tree |
 

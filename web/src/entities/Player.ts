@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { DASH, HOOK, PHYSICS, PLAYER, SWORD } from '../config';
+import { DASH, HOOK, PHYSICS, PLAYER, SWIM, SWORD } from '../config';
 import { applyFacing, flashHit, knockback, placeFeetAt, turn, type BodyBox } from './common';
 
-export type PlayerInput = { left: boolean; right: boolean; jump: boolean; gnaw?: boolean };
+/** waterY: the surface of the water the beaver's centre is in, or null. */
+export type PlayerInput = { left: boolean; right: boolean; jump: boolean; down: boolean; gnaw?: boolean; waterY: number | null };
 
 // Hitbox inside the 191x137 hi-res frame (torso + head, without tail and headband ends),
 // for the right-facing art. When facing left the art is mirrored, so the offset is mirrored too.
@@ -43,6 +44,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   /** Hanging on the grappling hook: a rope of fixed length, or being reeled in. */
   rope: { x: number; y: number; length: number; reeling: boolean } | null = null;
   private reelBlockedMs = 0;
+  private wasInWater = false;
   private flung = false; // keeps speed gained on the rope until landing
   // The dash art is a horizontal streak; for up/down/diagonal dashes it is drawn rotated by a
   // separate sprite, so the player's own sprite (and its hitbox offsets) never rotate.
@@ -271,12 +273,20 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.scene.time.delayedCall(400, () => this.setTint(0x777777));
   }
 
-  /** Returns 'jump' / 'land' when those events happen this frame (the scene plays the sounds). */
-  step(input: PlayerInput, deltaMs: number): 'jump' | 'land' | null {
+  /** Returns 'jump' / 'land' / 'splash' when those events happen this frame (the scene plays the sounds). */
+  step(input: PlayerInput, deltaMs: number): 'jump' | 'land' | 'splash' | null {
     const dt = deltaMs / 1000;
     const body = this.body;
     const onGround = this.onGround;
-    let event: 'jump' | 'land' | null = null;
+    let event: 'jump' | 'land' | 'splash' | null = null;
+    const { waterY } = input;
+    const inWater = waterY !== null;
+    if (inWater && !this.wasInWater) event = 'splash';
+    this.wasInWater = inWater;
+    if (inWater) {
+      this.airDashUsed = false;
+      this.flung = false;
+    }
     this.faceLockMs = Math.max(0, this.faceLockMs - deltaMs);
     this.hurtMs = Math.max(0, this.hurtMs - deltaMs);
     this.invulnerableMs = Math.max(0, this.invulnerableMs - deltaMs);
@@ -309,9 +319,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     // --- Horizontal: move toward the target speed with separate accel / turn / stop rates. ---
     let vx = body.velocity.x;
+    const swimming = inWater && !this.rope;
     const swinging = this.rope !== null && (!onGround || this.rope.reeling);
     const keepFling = this.flung && Math.abs(vx) > PLAYER.maxRunSpeed && dir !== -Math.sign(vx);
-    if (swinging) {
+    if (swimming && !onGround) {
+      vx = approach(vx, dir * SWIM.speed, SWIM.accel * dt);
+      if (dir !== 0 && canTurn) this.setFacing(dir < 0);
+    } else if (swinging) {
       if (dir !== 0 && canTurn) this.setFacing(dir < 0);
     } else if (keepFling) {
       vx = approach(vx, Math.sign(vx) * PLAYER.maxRunSpeed, HOOK.flingDecel * dt);
@@ -348,7 +362,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.jumping = false;
     }
     // Fall faster than rising (extra gravity on top of the world's while moving down).
-    body.setGravityY(body.velocity.y > 0 && !swinging ? PHYSICS.gravity * (PLAYER.fallGravityFactor - 1) : 0);
+    if (swimming) this.swim(waterY, input, locked, jumpPressed, dt);
+    else if (!this.rope) body.setAllowGravity(true);
+    body.setGravityY(body.velocity.y > 0 && !swinging && !swimming ? PHYSICS.gravity * (PLAYER.fallGravityFactor - 1) : 0);
 
     if (onGround && !this.wasOnGround && event === null) event = 'land';
     this.wasOnGround = onGround;
@@ -356,8 +372,25 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (input.gnaw && !this.dead) {
       this.anims.play('biber-walk', true); // the head bobs: the closest art there is to gnawing
       this.anims.timeScale = 0.6;
-    } else if (!this.dead && !this.slashing) this.updateAnimation(onGround);
+    } else if (!this.dead && !this.slashing) this.updateAnimation(onGround || swimming);
     return event;
+  }
+
+  /** Vertical movement in water: float, swim up or down, or leap out at the surface. */
+  private swim(waterY: number, input: PlayerInput, locked: boolean, jumpPressed: boolean, dt: number) {
+    const body = this.body;
+    body.setAllowGravity(false);
+    if (this.jumping && body.velocity.y < -SWIM.speed) return; // still rising from a jump or leap
+    if (jumpPressed && !locked && body.top < waterY + SWIM.surfaceDepth) {
+      body.setVelocityY(-SWIM.leapSpeed);
+      this.jumping = true;
+      return;
+    }
+    const up = !locked && input.jump;
+    const down = !locked && input.down;
+    const atSurface = body.center.y < waterY + 12; // floats with the head out, without bobbing out
+    const target = down ? SWIM.speed : atSurface ? 0 : up ? -SWIM.speed : -SWIM.floatSpeed;
+    body.setVelocityY(approach(body.velocity.y, target, SWIM.accel * 2 * dt));
   }
 
   private updateAnimation(onGround: boolean) {

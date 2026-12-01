@@ -29,6 +29,7 @@ export const BRUSHES: { label: string; tile?: TileChar; place?: Place }[] = [
   { label: 'Earth', tile: '#' },
   { label: 'Wood', tile: '=' },
   { label: 'Erase', tile: '.' },
+  { label: 'Water', tile: '~' },
   { label: 'Player', place: 'player' },
   { label: 'Purple', place: 'purple' },
   { label: 'Black', place: 'black' },
@@ -308,7 +309,7 @@ export class EditorScene extends Phaser.Scene {
 
   /** A free cell inside the grid that an entity may stand in. */
   private free(cell: Cell) {
-    return tileAt(this.level, cell[0], cell[1]) === '.';
+    return tileAt(this.level, cell[0], cell[1]) !== null && !isSolid(this.level, cell[0], cell[1]);
   }
 
   private place(what: Place, cell: Cell) {
@@ -606,7 +607,7 @@ export class EditorScene extends Phaser.Scene {
     const brush = BRUSHES[brushIndex];
     const color = hit ? COLORS.grab : brush.tile === '.' ? COLORS.erase : COLORS.hover;
     g.lineStyle(2, color, 1).strokeRect(c * T, r * T, T, T);
-    if (!hit && brush.tile && brush.tile !== '.') g.fillStyle(brush.tile === '=' ? 0xb06a2a : 0x00a800, 0.5).fillRect(c * T, r * T, T, T);
+    if (!hit && brush.tile && brush.tile !== '.') g.fillStyle({ '=': 0xb06a2a, '~': 0x2f86e0, '#': 0x00a800 }[brush.tile], 0.5).fillRect(c * T, r * T, T, T);
   }
 
   /** One line about the hovered cell, for the HUD. */
@@ -615,7 +616,7 @@ export class EditorScene extends Phaser.Scene {
     const t = tileAt(lv, cell[0], cell[1]);
     if (t === null) return `cell ${cell[0]}, ${cell[1]} (outside)`;
     const hit = this.hitAt(cell);
-    let what = isSolid(lv, cell[0], cell[1]) ? (t === '#' ? 'earth' : 'wood') : 'air';
+    let what = isSolid(lv, cell[0], cell[1]) ? (t === '#' ? 'earth' : 'wood') : t === '~' ? 'water' : 'air';
     if (hit?.kind === 'player') what = 'player start';
     if (hit?.kind === 'enemy' || hit?.kind === 'patrol') {
       const e = lv.enemies[hit.index];
