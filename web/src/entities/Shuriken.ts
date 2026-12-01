@@ -69,6 +69,11 @@ export class Shuriken extends Phaser.Physics.Arcade.Sprite {
     this.setPosition(cx + v.x * SHURIKEN.embedPx, cy + v.y * SHURIKEN.embedPx);
   }
 
+  /** Stuck in this rectangle (e.g. a log that is about to vanish)? */
+  isStuckIn(rect: Phaser.Geom.Rectangle) {
+    return this.active && this.stuckFor >= 0 && Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(rect), 10, 10).contains(this.x, this.y);
+  }
+
   get isFlying() {
     return this.active && this.stuckFor < 0;
   }

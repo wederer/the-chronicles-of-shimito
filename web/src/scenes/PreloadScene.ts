@@ -9,7 +9,7 @@ const SPRITES = [
   'dash1', 'dash2', 'dash3', 'dash4', 'dash5', 'dash6', 'dash7',
 ];
 const BACKGROUNDS = ['level1-bg1', 'level1-bg2', 'level1-bg3', 'level1-bg4', 'level1-ground'];
-const SOUNDS = ['jump', 'land', 'yoo', 'dash', 'clack', 'gnaw'];
+const SOUNDS = ['jump', 'land', 'yoo', 'dash', 'clack', 'gnaw', 'poof', 'deny'];
 
 /** Loads every asset with a progress bar, then registers the animations. */
 export class PreloadScene extends Phaser.Scene {
