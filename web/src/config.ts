@@ -63,6 +63,15 @@ export const ENEMY = {
   hurtMs: 250,
   knockback: { x: 200, y: 200 },
   contactDamage: 1,
+  // Movement AI: black ninjas chase, purple ones keep their distance; both jump between platforms.
+  memoryMs: 4000, // keeps looking where it last saw the player for this long
+  chaseSpeed: 190,
+  retreatSpeed: 150,
+  keepDistance: 230, // purple backs off when the player is closer than this
+  chaseStopX: 55, // black stops this close, within sword range
+  hopSpeed: 640, // px/s up: over a log, or out of the water
+  hopCooldownMs: 1000,
+  jump: { maxRise: 140, maxDrop: 400, maxReach: 260, maxSpeedX: 380 },
   // Sword: used when the player is this close; warned by the same red dot.
   sword: { rangeX: 85, rangeY: 70, telegraphMs: 380, activeMs: 130, cooldownMs: 1100, damage: 1, reach: { width: 85, height: 90 } },
   // Blocks shurikens that come from the front, but only one per cooldown: two quick ones get through.

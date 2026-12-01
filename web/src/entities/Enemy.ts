@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { ENEMY, HOOK, SHURIKEN, type EnemyKind } from '../config';
+import type { Link, Nav, Surface } from '../levels/nav';
 import { applyFacing, flashHit, knockback, placeFeetAt, turn, type BodyBox } from './common';
 
 // Hitbox inside the 107x110 enemy frame (torso + head, without tail and hood tip), right-facing.
@@ -9,8 +10,9 @@ export type ThrowRequest = { kind: 'throw'; fromX: number; fromY: number; target
 export type EnemyAction = ThrowRequest | { kind: 'slash' };
 
 /**
- * Ninja beaver enemy. Patrols between two x positions, turns at walls, and when the player is
- * within sight stops, faces them and throws shurikens at an interval. A red dot above the head
+ * Ninja beaver enemy. Patrols between two x positions. When it sees the player, a black ninja
+ * chases them and a purple one keeps its distance and throws shurikens (black throws only when
+ * there is no way to the player). Both jump between platforms (levels/nav.ts). A red dot above the head
  * warns before every throw and sword attack. Up close it slashes, and it blocks shurikens that
  * come from the front with its sword. There is only one pose per enemy in the art, so
  * walking is a waddle (rotation wobble).
@@ -30,6 +32,12 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private sawPlayer = false;
   private waddle = Math.random() * 1000;
   private windupSince: number | null = null; // when the current throw warning started
+  private nav: Nav | null = null;
+  private home: Surface | null = null;
+  private memoryMs = 0; // time left looking for the player after losing sight
+  private lastSeen = new Phaser.Math.Vector2();
+  private jumpVx: number | null = null; // horizontal speed of the jump in progress
+  private hopCooldownMs = 0;
   private swordWindupMs = 0; // counts up while the sword attack is being warned
   private swordCooldownMs = 0;
   private slashMs = 0; // time left in the slash
@@ -59,7 +67,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   /** Call after adding to a physics group (groups reset body settings when adding). */
-  setup(feetX: number, feetY: number) {
+  setup(feetX: number, feetY: number, nav: Nav) {
+    this.nav = nav;
+    this.home = nav.surfaceBelow(feetX, feetY);
     this.body.setSize(BODY.width, BODY.height, false);
     this.body.setCollideWorldBounds(true);
     this.facingLeft = true;
@@ -79,6 +89,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     flashHit(this);
     knockback(this, fromX, ENEMY.knockback);
     this.hurtMs = ENEMY.hurtMs;
+    this.jumpVx = null;
     // Getting hit from behind makes it turn around and notice you.
     this.face(fromX < this.body.center.x);
     if (this.hp <= 0) {
@@ -147,6 +158,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.windupSince = null;
     this.swordWindupMs = 0;
     this.slashMs = 0;
+    this.jumpVx = null;
     this.body.setAllowGravity(false);
   }
 
@@ -216,43 +228,154 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     }
 
     const c = this.body.center;
+    // In the air: keep the jump's speed until landing.
+    if (this.jumpVx !== null) {
+      if (!this.body.blocked.down || this.body.velocity.y < 0) {
+        this.body.setVelocityX(this.jumpVx);
+        return null;
+      }
+      this.jumpVx = null;
+    }
+
     const slash = this.swordAttack(deltaMs, target);
     if (slash === 'busy') return null;
     if (slash === 'slash') return { kind: 'slash' };
 
     const sees = target !== null && Math.abs(target.x - c.x) < ENEMY.sightX && Math.abs(target.y - c.y) < ENEMY.sightY;
 
-    if (sees) {
-      this.body.setVelocityX(0);
-      this.setAngle(0);
-      this.face(target.x < c.x);
-      if (!this.sawPlayer) {
-        this.sawPlayer = true;
-        this.nextThrowAt = time + ENEMY.reactionMs;
-      }
-      // Show the warning, and throw only once it has been visible for the full telegraph time.
-      if (this.windupSince === null && time >= this.nextThrowAt - ENEMY.telegraphMs) this.windupSince = time;
-      if (this.windupSince !== null && time - this.windupSince >= ENEMY.telegraphMs) {
-        this.windupSince = null;
-        this.nextThrowAt = time + this.stats.throwIntervalMs * Phaser.Math.FloatBetween(0.8, 1.2);
-        this.throwPose();
-        return this.aimAt(target);
-      }
+    this.hopCooldownMs = Math.max(0, this.hopCooldownMs - deltaMs);
+    this.memoryMs = sees ? ENEMY.memoryMs : Math.max(0, this.memoryMs - deltaMs);
+    if (sees) this.lastSeen.set(target.x, target.y);
+    if (sees && !this.sawPlayer) {
+      this.sawPlayer = true;
+      this.nextThrowAt = time + ENEMY.reactionMs;
+    }
+
+    if (this.memoryMs > 0 && this.kind === 'black' && this.chase(deltaMs)) {
+      this.windupSince = null;
       return null;
     }
+    if (sees && this.kind === 'purple' && this.windupSince === null && this.retreat(target, deltaMs)) return null;
+    if (sees) return this.throwAtSight(time, target);
 
     this.sawPlayer = false;
     this.windupSince = null;
-    // Patrol: walk to one end of the patrol range, turn, walk back. Walls also turn it around.
+    if (this.memoryMs > 0) {
+      this.body.setVelocityX(0); // looks out for the player for a moment
+      this.setAngle(0);
+    } else this.patrolHome(deltaMs);
+    return null;
+  }
+
+  /** Stands, warns and throws. */
+  private throwAtSight(time: number, target: Phaser.Math.Vector2): EnemyAction | null {
+    this.body.setVelocityX(0);
+    this.setAngle(0);
+    this.face(target.x < this.body.center.x);
+    // Show the warning, and throw only once it has been visible for the full telegraph time.
+    if (this.windupSince === null && time >= this.nextThrowAt - ENEMY.telegraphMs) this.windupSince = time;
+    if (this.windupSince !== null && time - this.windupSince >= ENEMY.telegraphMs) {
+      this.windupSince = null;
+      this.nextThrowAt = time + this.stats.throwIntervalMs * Phaser.Math.FloatBetween(0.8, 1.2);
+      this.throwPose();
+      return this.aimAt(target);
+    }
+    return null;
+  }
+
+  /** Black: run to where the player is (or was last seen). Returns false if there is no way. */
+  private chase(deltaMs: number): boolean {
+    const goal = this.nav!.surfaceBelow(this.lastSeen.x, this.lastSeen.y);
+    return goal !== null && this.travel(goal, this.lastSeen.x, ENEMY.chaseStopX, ENEMY.chaseSpeed, deltaMs);
+  }
+
+  /** Purple: back away from a close player, if need be to another platform. False if cornered. */
+  private retreat(target: Phaser.Math.Vector2, deltaMs: number): boolean {
+    const c = this.body.center;
+    if (Math.abs(target.x - c.x) >= ENEMY.keepDistance) return false;
+    const here = this.nav!.surfaceAt(c.x, this.body.bottom);
+    if (!here) return false;
+    const away = c.x < target.x ? -1 : 1;
+    const [minX, maxX] = this.nav!.range(here);
+    const blocked = away < 0 ? this.body.blocked.left : this.body.blocked.right;
+    if (!blocked && (away < 0 ? c.x > minX + 5 : c.x < maxX - 5)) {
+      this.walk(away, ENEMY.retreatSpeed, deltaMs, target.x < c.x); // backs off facing the player
+      return true;
+    }
+    // At the edge: jump, if that leads farther away without passing the player.
+    const escape = this.nav!.linksFrom(here).find((l) => (l.landingX - target.x) * away > Math.abs(c.x - target.x) + 40 && (l.takeoffX - target.x) * away > 60);
+    if (!escape) return false;
+    this.takeLink(escape, ENEMY.retreatSpeed, deltaMs);
+    return true;
+  }
+
+  /** Back to the home platform, then up and down the patrol range. */
+  private patrolHome(deltaMs: number) {
     const [minX, maxX] = this.patrol;
+    const c = this.body.center;
+    if (this.home && this.nav!.surfaceAt(c.x, this.body.bottom) !== this.home) {
+      if (!this.travel(this.home, (minX + maxX) / 2, 10, this.stats.walkSpeed, deltaMs)) this.hop(Math.sign((minX + maxX) / 2 - c.x));
+      return;
+    }
     if ((this.dir < 0 && (c.x <= minX || this.body.blocked.left)) || (this.dir > 0 && (c.x >= maxX || this.body.blocked.right))) {
       this.dir = this.dir > 0 ? -1 : 1;
     }
-    this.face(this.dir < 0);
-    this.body.setVelocityX(this.dir * this.stats.walkSpeed);
+    this.walk(this.dir, this.stats.walkSpeed, deltaMs);
+  }
+
+  /** Moves toward x on the surface `goal`, jumping between platforms. False if there is no way. */
+  private travel(goal: Surface, x: number, stopX: number, speed: number, deltaMs: number): boolean {
+    const c = this.body.center;
+    if (!this.body.blocked.down) return true; // falling: wait for the ground
+    const here = this.nav!.surfaceAt(c.x, this.body.bottom);
+    if (!here) {
+      this.hop(Math.sign(x - c.x)); // on a log or in the water
+      return true;
+    }
+    if (here === goal) {
+      const [minX, maxX] = this.nav!.range(here);
+      const dx = Phaser.Math.Clamp(x, minX, maxX) - c.x;
+      if (Math.abs(dx) > stopX) this.walk(Math.sign(dx) as 1 | -1, speed, deltaMs);
+      else {
+        this.body.setVelocityX(0);
+        this.setAngle(0);
+        this.face(x < c.x);
+      }
+      return true;
+    }
+    const link = this.nav!.firstStep(here, goal);
+    if (!link) return false;
+    this.takeLink(link, speed, deltaMs);
+    return true;
+  }
+
+  /** Walks to a jump's takeoff spot and jumps. */
+  private takeLink(link: Link, speed: number, deltaMs: number) {
+    const dx = link.takeoffX - this.body.center.x;
+    if (Math.abs(dx) > 5) {
+      this.walk(Math.sign(dx) as 1 | -1, Math.min(speed, Math.abs(dx) * 20), deltaMs);
+      return;
+    }
+    this.face(link.vx < 0);
+    this.setAngle(0);
+    this.jumpVx = link.vx;
+    this.body.setVelocity(link.vx, -link.vy);
+  }
+
+  private walk(dir: 1 | -1, speed: number, deltaMs: number, faceLeft = dir < 0) {
+    this.face(faceLeft);
+    this.body.setVelocityX(dir * speed);
     this.waddle += deltaMs;
     this.setAngle(Math.sin(this.waddle * 0.012) * 5);
-    return null;
+    const wall = dir < 0 ? this.body.blocked.left : this.body.blocked.right;
+    if (wall) this.hop(dir); // something new in the way, like a log
+  }
+
+  private hop(dir: number) {
+    if (this.hopCooldownMs > 0 || !this.body.blocked.down) return;
+    this.hopCooldownMs = ENEMY.hopCooldownMs;
+    this.jumpVx = dir * 160;
+    this.body.setVelocity(this.jumpVx, -ENEMY.hopSpeed);
   }
 
   /** Sword: warn, then slash, when the player is within reach. 'busy' while warning or slashing. */
