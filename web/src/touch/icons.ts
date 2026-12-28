@@ -15,5 +15,7 @@ export const ICONS = {
   hook: svg(`<g transform="rotate(45 24 24)">${outlined('M24 48V28', '#d9b46a', 3)}${outlined('M24 29V5M9 21C9 11 16 6 24 6S39 11 39 21', '#b8bcc4', 4)}</g>`),
   log: svg('<g transform="rotate(-14 24 24)"><path fill="#7a4a1e" d="M4 15H38V33H4Z"/><path stroke="#9c6530" d="M7 19.5H32"/><path stroke-width="1.8" d="M10 25H20M17 29H29"/><ellipse fill="#e8c48a" cx="38" cy="24" rx="6" ry="9"/><ellipse stroke="#b98a4e" stroke-width="1.8" cx="38" cy="24" rx="2.5" ry="4.5"/></g>'),
   gnaw: svg('<path fill="#7a4a1e" d="M6 3H28V15L15 24 28 33V45H6Z"/><path fill="#e8c48a" d="M28 15 15 24 28 33 22 24Z"/><path fill="#fff" d="M27 14H36V24Q31.5 27 27 24ZM36 14H45V24Q40.5 27 36 24Z"/>'),
+  fullscreen: svg(outlined('M8 18V8H18M30 8H40V18M40 30V40H30M18 40H8V30', '#fff', 4)),
+  leaveFullscreen: svg(outlined('M18 8V18H8M40 18H30V8M30 40V30H40M8 30H18V40', '#fff', 4)),
   menu: svg('<path fill="#fff" d="M12 9H20V39H12ZM28 9H36V39H28Z"/>'),
 };

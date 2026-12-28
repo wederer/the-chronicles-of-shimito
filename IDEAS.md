@@ -66,7 +66,7 @@ Effort: **S** = hours, **M** = about a day, **L** = several days.
 | E5 | **Save progress** (unlocked levels, collectibles) in the browser | S |
 | E6 | **Score / timer / rank** per level for replayability | S |
 | E7 | **Gamepad support** | S |
-| E8 | ✅ **Touch controls** for phones and tablets | M |
+| E8 | ✅ **Touch controls** for phones and tablets, with a fullscreen button | M |
 | E9 | **Two-player co-op** on one keyboard / two gamepads (for you and your friend) | L |
 
 ## F. Tech & workflow

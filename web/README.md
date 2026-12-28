@@ -34,13 +34,16 @@ On phones and tablets the controls are on the screen: a stick that appears where
 lands, and buttons around the right thumb. Jump and Gnaw work for as long as they are held, Sword and
 Dash (toward the stick) right away. Throw, Hook and Log act when they are let go: a tap lets the game
 pick the target; dragging away from the button aims, with a preview in the level, and dragging back
-onto it cancels. Tapping the picture throws a shuriken there. The button at the top right opens the
-pause menu.
+onto it cancels. Tapping the picture throws a shuriken there. The buttons at the top right switch to
+fullscreen and open the pause menu.
 
 The controls come with the first touch and go with the first mouse click or game key. They are HTML
 on top of the canvas (`src/touch/controls.ts`), so that they stay finger-sized and can use the black
 bars beside the picture; `AimGuide.ts` picks the targets and draws the preview. Size, opacity and
 aiming are in `TOUCH` in `config.ts` and in the settings menu.
+
+iPhones have no fullscreen for web pages. The button explains there how to add the game to the home
+screen; started from there, it has no browser bars.
 
 To try local changes on a phone in the same Wi-Fi, run `npm run dev -- --host` and open the "Network"
 address that it prints.

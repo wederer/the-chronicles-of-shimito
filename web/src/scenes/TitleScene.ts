@@ -4,6 +4,7 @@ import { ShishiOdoshi } from '../decor/ShishiOdoshi';
 import { openReport } from '../report/report';
 import { openSettings } from '../settings/menu';
 import { isTouchMode } from '../touch/controls';
+import { offersFullscreen, toggleFullscreen } from '../ui/fullscreen';
 
 // The title is laid out in canvas pixels (1280x720) so the text stays crisp; the 600 px tall
 // level art is scaled by ZOOM to fill the height, exactly as the game camera does.
@@ -101,18 +102,19 @@ export class TitleScene extends Phaser.Scene {
     this.input.keyboard!.once('keydown-SPACE', () => this.start());
     // Report and settings buttons, bottom left. Clicks on them must not also start the game.
     let nextX = 12;
-    const button = (label: string, action: () => void) => {
+    const button = (label: string, action: () => void, event = 'pointerdown') => {
       const t = this.add
         .text(nextX, GAME_HEIGHT - 10, label, { fontSize: onTouch ? '25px' : '16px', color: '#ffffff', backgroundColor: '#000000aa', padding: onTouch ? { x: 18, y: 28 } : { x: 8, y: 5 } })
         .setOrigin(0, 1)
         .setInteractive({ useHandCursor: true })
         .on('pointerover', () => t.setColor('#ffd34d'))
         .on('pointerout', () => t.setColor('#ffffff'))
-        .on('pointerdown', action);
+        .on(event, action);
       nextX += t.width + 10;
     };
     button(onTouch ? '⚑ Report a bug or idea' : '⚑ Report a bug or idea (B)', () => openReport());
     button(onTouch ? '⚙ Settings' : '⚙ Settings (T)', openSettings);
+    if (onTouch && offersFullscreen()) button('Fullscreen', () => toggleFullscreen(this.game), 'pointerup');
     this.input.on('pointerdown', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length === 0) this.start();
     });

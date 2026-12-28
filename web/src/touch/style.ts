@@ -47,6 +47,7 @@ export const TOUCH_CSS = `
 .tc .tc-gnaw:not(.tc-usable) { pointer-events: none; }
 .tc-corner { position: absolute; top: 10px; right: 10px; display: flex; gap: calc(12 * var(--u)); }
 .tc-corner .tc-btn { position: relative; width: calc(44 * var(--u)); height: calc(44 * var(--u)); border-radius: calc(10 * var(--u)); }
-.tc-turn { display: none; position: absolute; top: 14px; left: 14px; right: calc(70 * var(--u)); margin: 0; font-weight: 400; font-size: 14px; line-height: 1.4; color: #a4a8bb; }
+.tc-corner .tc-btn[hidden] { display: none; }
+.tc-turn { display: none; position: absolute; top: 14px; left: 14px; right: calc(125 * var(--u)); margin: 0; font-weight: 400; font-size: 14px; line-height: 1.4; color: #a4a8bb; }
 @media (orientation: portrait) { .tc-turn { display: block; } }
 `;

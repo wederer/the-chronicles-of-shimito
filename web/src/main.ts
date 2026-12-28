@@ -50,7 +50,7 @@ installSettings(game, () => {
   if (game.scene.isActive('Game')) (game.scene.getScene('Game') as GameScene).restartLevel();
 });
 
-installTouchControls();
+installTouchControls(game);
 
 // Handy for poking at the running game from the browser console during development.
 if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;

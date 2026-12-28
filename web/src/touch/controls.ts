@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { TOUCH } from '../config';
+import { offersFullscreen, toggleFullscreen } from '../ui/fullscreen';
 import { el, overlayOpen } from '../ui/overlay';
 import { ICONS } from './icons';
 import { TOUCH_CSS } from './style';
@@ -98,9 +99,12 @@ export function updateTouchControls(now: typeof shown) {
 }
 
 /** Call once at startup. */
-export function installTouchControls() {
+export function installTouchControls(game: Phaser.Game) {
   document.head.append(el('style', { textContent: TOUCH_CSS }));
   const menu = cornerButton('menu', 'Pause and menu', () => handlers?.menu());
+  const fullscreen = cornerButton('fullscreen', 'Fullscreen', () => toggleFullscreen(game));
+  fullscreen.hidden = !offersFullscreen();
+  document.addEventListener('fullscreenchange', () => (fullscreen.innerHTML = document.fullscreenElement ? ICONS.leaveFullscreen : ICONS.fullscreen));
   const guard = el('div', { className: 'tc-guard' });
   place(guard, 0, 0, GUARD_RADIUS * 2);
   track(guard, { down: () => {} });
@@ -125,7 +129,7 @@ export function installTouchControls() {
     tapButton('dash', 'Dash'),
     tapButton('slash', 'Sword'),
     holdButton('jump', 'Jump'),
-    el('div', { className: 'tc-corner' }, menu),
+    el('div', { className: 'tc-corner' }, fullscreen, menu),
   );
   // Without this, browsers follow a touch with mouse events and gestures (double-tap zoom, the
   // magnifier). It also hides the touch from Phaser, which listens on the whole window.
@@ -276,10 +280,10 @@ function button(name: keyof typeof PLACES, label: string) {
 }
 
 /** A small one at the top right. */
-function cornerButton(name: 'menu', label: string, action: () => void) {
+function cornerButton(name: 'menu' | 'fullscreen', label: string, action: () => void) {
   const node = el('button', { type: 'button', className: `tc-btn tc-${name}`, tabIndex: -1, innerHTML: ICONS[name], ariaLabel: label });
   track(node, { down: () => {} });
-  node.addEventListener('touchend', action);
+  node.addEventListener('touchend', action); // the event at which every browser allows fullscreen
   return node;
 }
 
