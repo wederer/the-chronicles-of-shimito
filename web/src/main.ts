@@ -27,6 +27,13 @@ const game = new Phaser.Game({
   scene: [BootScene, PreloadScene, TitleScene, GameScene, UIScene, EditorScene, EditorHUDScene],
 });
 
+// When a phone is turned, Phaser fits the picture to the old size of the page and only then reads the
+// new one, so it misses the change. Read first, then fit.
+window.addEventListener('resize', () => {
+  game.scale.getParentBounds();
+  game.scale.refresh();
+});
+
 // B or F8 anywhere (and a button on the title screen) opens the bug/idea report form. The text
 // says where in the game the report was made.
 installReporter(game, () => {
