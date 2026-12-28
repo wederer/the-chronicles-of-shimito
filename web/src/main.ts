@@ -10,6 +10,7 @@ import { EditorHUDScene } from './scenes/EditorHUDScene';
 import { installSettings } from './settings/menu';
 import { loadSettings } from './settings/store';
 import { installReporter } from './report/report';
+import { installTouchControls } from './touch/controls';
 
 loadSettings(); // before anything reads config values
 
@@ -48,6 +49,8 @@ installReporter(game, () => {
 installSettings(game, () => {
   if (game.scene.isActive('Game')) (game.scene.getScene('Game') as GameScene).restartLevel();
 });
+
+installTouchControls();
 
 // Handy for poking at the running game from the browser console during development.
 if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;

@@ -59,14 +59,14 @@ Effort: **S** = hours, **M** = about a day, **L** = several days.
 ## E. Game structure & UX
 | ID | Idea | Effort |
 |---|---|---|
-| E1 | **Pause menu** with resume, restart, volume and controls | S |
+| E1 | **Pause menu** with resume, restart, volume and controls (the touch controls have one, still without volume) | S |
 | E2 | **Settings**: volume, key remapping, screen shake on/off | M |
 | E3 | ✅ ★ **Menu with a water section** (the 2011 idea: an animated main menu) | M |
 | E4 | **Story intro**: a few comic panels telling who Shimito is | M |
 | E5 | **Save progress** (unlocked levels, collectibles) in the browser | S |
 | E6 | **Score / timer / rank** per level for replayability | S |
 | E7 | **Gamepad support** | S |
-| E8 | **Touch controls** for phones and tablets | M |
+| E8 | ✅ **Touch controls** for phones and tablets | M |
 | E9 | **Two-player co-op** on one keyboard / two gamepads (for you and your friend) | L |
 
 ## F. Tech & workflow

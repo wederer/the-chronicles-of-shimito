@@ -20,6 +20,7 @@ npm run assets   # rebuild public/assets from the original art (needs ImageMagic
 - `scripts/make-sounds.sh`, `make-clack.sh`: synthesize the sounds that have no 2011 original.
 - `src/levels/nav.ts`: where enemies can walk and jump.
 - `src/entities/Enemy.ts`: ninja beaver enemy (patrol, chase or keep distance, throw, block, sword); `common.ts` holds shared hitbox/hit helpers.
+- `src/touch/`: on-screen controls for phones and tablets (see below).
 - `src/scenes/`: Boot → Preload (loading bar + animations) → Title → Game (+ UI, the HUD at native resolution); Editor (+ EditorHUD) in dev builds.
 - Resolution 1280×720; the game camera zooms 1.2× because the level art is 600 px tall (`config.ts`: `ZOOM`).
 
@@ -27,20 +28,38 @@ Controls: A/D or ←/→ move, Space/W/↑ jump (hold for higher), left click th
 
 In dev builds the running game is available as `window.game` in the browser console.
 
+## Touch controls
+
+On phones and tablets the controls are on the screen: a stick that appears wherever the left thumb
+lands, and buttons around the right thumb. Jump and Gnaw work for as long as they are held, Sword and
+Dash (toward the stick) right away. Throw, Hook and Log act when they are let go: a tap lets the game
+pick the target; dragging away from the button aims, with a preview in the level, and dragging back
+onto it cancels. Tapping the picture throws a shuriken there. The button at the top right opens the
+pause menu.
+
+The controls come with the first touch and go with the first mouse click or game key. They are HTML
+on top of the canvas (`src/touch/controls.ts`), so that they stay finger-sized and can use the black
+bars beside the picture; `AimGuide.ts` picks the targets and draws the preview. Size, opacity and
+aiming are in `TOUCH` in `config.ts` and in the settings menu.
+
+To try local changes on a phone in the same Wi-Fi, run `npm run dev -- --host` and open the "Network"
+address that it prints.
+
 ## Settings menu
 
-**T** (or the button on the title screen) pauses the game and opens the tuning values in tiers, for
-example Hookshot › Shooting › Distance. Changes apply right away (those marked ↻ after a level
-restart) and are remembered in this browser only. "Report changed values" opens the report form
-below with a list of `name in config.ts: default -> new`; bug and idea reports include that list too.
+**T** (or the button on the title screen or in the touch pause menu) pauses the game and opens the
+tuning values in tiers, for example Hookshot › Shooting › Distance. Changes apply right away (those
+marked ↻ after a level restart) and are remembered in this browser only. "Report changed values"
+opens the report form below with a list of `name in config.ts: default -> new`; bug and idea reports
+include that list too.
 `src/settings/schema.ts` defines the menu: a new value in `config.ts` needs a line there.
 The pausing, hotkeys and dialog shared with the report form are in `src/ui/`.
 
 ## Bug reports and ideas
 
-Players press **B** (or F8), or click "Report a bug or idea" on the title screen. The game pauses and
-shows a screenshot to mark up (circles, text), plus bug/idea, a title and a description
-(`src/report/`). The game is a static site, so it cannot create issues itself: it opens GitHub's
+Players press **B** (or F8), or use "Report a bug or idea" on the title screen or in the touch pause
+menu. The game pauses and shows a screenshot to mark up (circles, text), plus bug/idea, a title and a
+description (`src/report/`). The game is a static site, so it cannot create issues itself: it opens GitHub's
 prefilled "new issue" page for `wederer/the-chronicles-of-shimito` (`REPORT` in `config.ts`), where
 the player submits it with their own GitHub account. A link cannot carry an image, so the marked-up
 screenshot is copied to the clipboard first (or downloaded if that fails) for the player to paste.

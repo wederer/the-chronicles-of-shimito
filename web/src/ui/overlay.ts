@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { OVERLAY_CSS } from './style';
 
-/** Shared by the HTML overlays on top of the game: the report form and the settings menu. */
+/** Shared by the HTML overlays on top of the game: the report form, the settings menu and the game menu. */
 
 let isOpen = false;
 
@@ -44,6 +44,14 @@ export function holdGame(g: Phaser.Game): (() => void) | null {
       s.scene.resume();
     }
   };
+}
+
+/**
+ * Runs `action` once the game goes on after its overlay was closed: Phaser resumes the scenes with
+ * the next frame, and only then can they restart or pause again.
+ */
+export function onceResumed(g: Phaser.Game, action: () => void) {
+  g.events.once('poststep', action);
 }
 
 /** Shows a dialog panel; Escape closes it. Returns the function that closes it. */

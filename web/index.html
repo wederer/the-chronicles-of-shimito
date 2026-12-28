@@ -2,11 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- maximum-scale: iPhones would otherwise zoom in on text fields and stay that way. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
     <title>The Chronicles of Shimito</title>
     <style>
-      html, body { margin: 0; height: 100%; background: #0b0d1a; overflow: hidden; }
+      html, body { margin: 0; height: 100%; background: #0b0d1a; overflow: hidden; overscroll-behavior: none; }
       #game { width: 100%; height: 100%; }
+      #game, #game canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
     </style>
   </head>
   <body>
