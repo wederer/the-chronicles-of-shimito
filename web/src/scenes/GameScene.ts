@@ -11,10 +11,14 @@ import { getLevel, onLevelChanged } from '../levels';
 import type { ReportContext } from '../report/report';
 import { Nav } from '../levels/nav';
 import { LevelView } from '../levels/LevelView';
+import { AimGuide } from '../touch/AimGuide';
+import { isTouchMode, showTouchControls, touch, updateTouchControls, type Aim } from '../touch/controls';
+import { openGameMenu } from '../ui/gameMenu';
 
 export type State = 'playing' | 'lost' | 'won';
 /** Scene data: which level, and optionally where to start instead of the level's player start. */
 export type GameStart = { levelKey?: string; spawn?: { x: number; y: number }; notice?: string };
+type Point = { x: number; y: number };
 
 const ENEMY_SHURIKEN_TINT = 0xff8080;
 // Cooldown bars under the feet.
@@ -23,7 +27,8 @@ const BAR = { width: 44, height: 4, gap: 3, dashColor: 0xffffff, slashColor: 0x3
 /**
  * A level: run and jump, throw shurikens, fight ninja beavers, sword and dash. Enter resets the
  * player (or restarts after winning/losing), Esc returns to the title screen, backtick toggles the
- * debug overlay, E opens the level editor (dev builds). The HUD lives in UIScene.
+ * debug overlay, E opens the level editor (dev builds). The HUD lives in UIScene, the touch controls
+ * in src/touch.
  */
 export class GameScene extends Phaser.Scene {
   private start: GameStart = {};
@@ -41,6 +46,8 @@ export class GameScene extends Phaser.Scene {
   private lastThrowAt = -Infinity;
   private platforms!: Phaser.Physics.Arcade.StaticGroup;
   private hook!: Hook;
+  private aimGuide!: AimGuide;
+  private hideTouchControls!: () => void;
   private logs: LogPlatform[] = [];
   private trees: GnawTree[] = [];
   private wood = 0;
@@ -131,13 +138,15 @@ export class GameScene extends Phaser.Scene {
 
     this.input.mouse?.disableContextMenu(); // the right button swings the sword
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (pointer.leftButtonDown()) this.throwShuriken(pointer);
-      else if (pointer.rightButtonDown()) this.slash(this.cameras.main.getWorldPoint(pointer.x, pointer.y).x);
+      // Convert at click time: the camera may have moved since the pointer last moved.
+      const target = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+      if (pointer.leftButtonDown()) this.throwShuriken(target);
+      else if (pointer.rightButtonDown()) this.slash(target.x);
     });
 
     this.cooldownGfx = this.add.graphics().setDepth(6);
     this.debugGfx = this.add.graphics().setDepth(9);
-    this.hintText = this.add.text(0, 0, 'Hold R', { fontSize: '14px', color: '#ffffff' }).setOrigin(0.5, 1).setResolution(2).setStroke('#000', 4).setDepth(8).setVisible(false);
+    this.hintText = this.add.text(0, 0, '', { fontSize: '14px', color: '#ffffff' }).setOrigin(0.5, 1).setResolution(2).setStroke('#000', 4).setDepth(8).setVisible(false);
 
     // Keep the beaver near the middle of the screen (the original locked it at screen x = 400).
     const cam = this.cameras.main;
@@ -149,14 +158,8 @@ export class GameScene extends Phaser.Scene {
 
     const kb = this.input.keyboard!;
     this.keys = kb.addKeys({ left: 'LEFT', right: 'RIGHT', a: 'A', d: 'D', space: 'SPACE', w: 'W', up: 'UP', s: 'S', down: 'DOWN', r: 'R' }) as typeof this.keys;
-    kb.on('keydown-ENTER', () => {
-      if (this.state === 'playing') this.player.placeFeetAt(this.spawn.x, this.spawn.y);
-      else this.scene.restart(this.start);
-    });
-    kb.on('keydown-ESC', () => {
-      this.scene.stop('UI');
-      this.scene.start('Title');
-    });
+    kb.on('keydown-ENTER', () => (this.state === 'playing' ? this.resetPlayer() : this.restartLevel()));
+    kb.on('keydown-ESC', () => this.toTitle());
     kb.on('keydown-BACKTICK', () => this.setDebug(!this.debugOn));
     if (import.meta.env.DEV) {
       kb.on('keydown-E', () => {
@@ -173,25 +176,65 @@ export class GameScene extends Phaser.Scene {
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
     kb.on('keydown-Q', (e: KeyboardEvent) => {
-      if (!e.metaKey && !e.ctrlKey && !e.repeat) this.summonLog();
+      if (!e.metaKey && !e.ctrlKey && !e.repeat) this.summonLog(this.mouse());
     });
     kb.on('keydown-F', (e: KeyboardEvent) => {
-      if (!e.metaKey && !e.ctrlKey && !e.repeat) this.useHook();
+      if (!e.metaKey && !e.ctrlKey && !e.repeat) this.useHook(this.mouse());
     });
     kb.on('keydown-J', () => this.slash());
     kb.on('keydown-SHIFT', () => this.dash());
+    this.setupTouch();
 
     this.setDebug(this.debugOn);
+  }
+
+  private setupTouch() {
+    this.aimGuide = new AimGuide(this, this.player, {
+      solidHit: (line) => this.firstSolid(line),
+      enemyHit: (line) => this.firstEnemy(line),
+      enemiesInView: () => (this.enemies.getChildren() as Enemy[]).filter((e) => !e.dead && this.cameras.main.worldView.contains(e.body.center.x, e.body.center.y)),
+      logSpot: (x, y) => {
+        const { rect, blocked } = this.logSpot({ x, y });
+        return { rect, ok: !blocked && this.wood > 0 };
+      },
+    });
+    this.hideTouchControls = showTouchControls(this, {
+      slash: () => this.slash(),
+      dash: () => this.dash(),
+      press: (action) => {
+        // Hanging on the hook, its button pulls in at once: there is nothing to aim.
+        const reel = action === 'hook' && this.hook.anchored;
+        if (reel) this.useHook(this.player.body.center);
+        return reel;
+      },
+      fire: (aim) => this.fire(aim),
+      menu: () => openGameMenu(this.game, { reset: () => this.resetPlayer(), restart: () => this.restartLevel(), title: () => this.toTitle() }),
+    });
+  }
+
+  /** A touch button that needs a target was let go. */
+  private fire(aim: Aim) {
+    const target = this.aimGuide.target(aim);
+    if (aim.action === 'throw') this.throwShuriken(target);
+    else if (aim.action === 'hook') this.useHook(target);
+    else this.summonLog(target);
+  }
+
+  /** The point in the world under the mouse. */
+  private mouse() {
+    const pointer = this.input.activePointer;
+    return this.cameras.main.getWorldPoint(pointer.x, pointer.y);
   }
 
   update(time: number, delta: number) {
     this.physics.world.gravity.y = PHYSICS.gravity; // the settings menu can change it
     const k = this.keys;
     const input: PlayerInput = {
-      left: k.left.isDown || k.a.isDown,
-      right: k.right.isDown || k.d.isDown,
-      jump: k.space.isDown || k.w.isDown || k.up.isDown,
-      down: k.s.isDown || k.down.isDown,
+      left: k.left.isDown || k.a.isDown || touch.x < 0,
+      right: k.right.isDown || k.d.isDown || touch.x > 0,
+      jump: k.space.isDown || k.w.isDown || k.up.isDown || touch.jump,
+      up: touch.y < 0,
+      down: k.s.isDown || k.down.isDown || touch.y > 0,
       waterY: this.waterSurfaceAt(this.player.body.center.x, this.player.body.center.y),
     };
     input.gnaw = this.updateGnawing(time, delta);
@@ -217,16 +260,23 @@ export class GameScene extends Phaser.Scene {
     this.view.update(this.cameras.main.scrollX, delta);
 
     this.drawCooldowns();
+    this.aimGuide.draw(touch.aim);
+    updateTouchControls({ wood: this.wood, roped: this.player.rope !== null, canGnaw: this.treeInReach() !== undefined });
     if (this.debugOn) this.drawDebug();
   }
 
-  /** Holding R at a gnawable tree gnaws wood off it. Returns whether the beaver is gnawing. */
+  private treeInReach() {
+    const { center, bottom } = this.player.body;
+    return this.trees.find((t) => t.inReach(center.x, bottom));
+  }
+
+  /** Holding R (or the button) at a gnawable tree gnaws wood off it. Returns whether the beaver is gnawing. */
   private updateGnawing(time: number, delta: number) {
     const p = this.player;
     const c = p.body.center;
-    const tree = p.busy || !p.onGround ? undefined : this.trees.find((t) => t.inReach(c.x, p.body.bottom));
-    this.gnawing = tree && this.keys.r.isDown && this.state === 'playing' ? tree : null;
-    this.hintText.setVisible(!!tree && !this.gnawing);
+    const tree = p.busy || !p.onGround ? undefined : this.treeInReach();
+    this.gnawing = tree && (this.keys.r.isDown || touch.gnaw) && this.state === 'playing' ? tree : null;
+    this.hintText.setVisible(!!tree && !this.gnawing).setText(isTouchMode() ? 'Hold Gnaw' : 'Hold R').setFontSize(isTouchMode() ? 20 : 14);
     if (tree) this.hintText.setPosition(tree.trunkX, p.body.top - 14);
     if (!this.gnawing) return false;
 
@@ -264,11 +314,9 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private useHook() {
+  private useHook(toward: Point) {
     if (this.state !== 'playing' || (this.player.busy && !this.player.rope)) return;
-    const pointer = this.input.activePointer;
-    const aim = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-    if (this.hook.use(aim.x, aim.y)) this.sound.play('hook', { volume: 0.5 });
+    if (this.hook.use(toward.x, toward.y)) this.sound.play('hook', { volume: 0.5 });
   }
 
   private firstEnemy(line: Phaser.Geom.Line): Enemy | null {
@@ -282,23 +330,27 @@ export class GameScene extends Phaser.Scene {
     return best;
   }
 
-  /** Summons a log at the mouse, if there is wood and room for it. */
-  private summonLog() {
-    const p = this.player;
-    if (this.state !== 'playing' || p.busy) return;
-    const c = p.body.center;
-    const pointer = this.input.activePointer;
-    const aim = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-    const offset = new Phaser.Math.Vector2(aim.x - c.x, aim.y - c.y).limit(LOG.range);
+  /** Where a log summoned at `to` goes (not farther than its range), and whether something is in the way. */
+  private logSpot(to: Point) {
+    const c = this.player.body.center;
+    const offset = new Phaser.Math.Vector2(to.x - c.x, to.y - c.y).limit(LOG.range);
     const rect = new Phaser.Geom.Rectangle(c.x + offset.x - LOG.width / 2, c.y + offset.y - LOG.height / 2, LOG.width, LOG.height);
 
     // Nothing may end up inside the log: Arcade would let it pass through.
     const overlaps = (o: { x: number; y: number; width: number; height: number }) =>
       Phaser.Geom.Intersects.RectangleToRectangle(rect, new Phaser.Geom.Rectangle(o.x, o.y, o.width, o.height));
-    const blocked = this.solids.some(overlaps) || overlaps(p.body) || (this.enemies.getChildren() as Enemy[]).some((e) => !e.dead && overlaps(e.body));
+    const blocked = this.solids.some(overlaps) || overlaps(this.player.body) || (this.enemies.getChildren() as Enemy[]).some((e) => !e.dead && overlaps(e.body));
+    return { rect, blocked };
+  }
+
+  /** Summons a log at a point in the world, if there is wood and room for it. */
+  private summonLog(at: Point) {
+    if (this.state !== 'playing' || this.player.busy) return;
+    const { rect, blocked } = this.logSpot(at);
     if (this.wood === 0 || blocked) {
       this.sound.play('deny', { volume: 0.6 });
-      this.notice = { text: blocked ? 'No room for a log there' : 'No wood: hold R at a tree to gnaw some', until: this.time.now + 1200 };
+      const noWood = `No wood: ${isTouchMode() ? 'gnaw some at a bright tree' : 'hold R at a tree to gnaw some'}`;
+      this.notice = { text: blocked ? 'No room for a log there' : noWood, until: this.time.now + 1200 };
       return;
     }
     this.wood--;
@@ -323,6 +375,15 @@ export class GameScene extends Phaser.Scene {
 
   restartLevel() {
     this.scene.restart(this.start);
+  }
+
+  toTitle() {
+    this.scene.stop('UI');
+    this.scene.start('Title');
+  }
+
+  private resetPlayer() {
+    this.player.placeFeetAt(this.spawn.x, this.spawn.y);
   }
 
   /** Where the player is, for bug reports (see src/report). */
@@ -410,10 +471,10 @@ export class GameScene extends Phaser.Scene {
 
   private dash() {
     if (this.state !== 'playing') return;
-    // Dash toward the held direction: A/D or ←/→ and W/S or ↑/↓, diagonals included.
+    // Dash toward the held direction: A/D or ←/→ and W/S or ↑/↓, diagonals included, or the touch stick.
     const k = this.keys;
-    const x = (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0);
-    const y = (k.down.isDown || k.s.isDown ? 1 : 0) - (k.up.isDown || k.w.isDown ? 1 : 0);
+    const x = (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0) || touch.x;
+    const y = (k.down.isDown || k.s.isDown ? 1 : 0) - (k.up.isDown || k.w.isDown ? 1 : 0) || touch.y;
     if (this.player.startDash(x, y)) this.sound.play('dash', { volume: 0.6 });
   }
 
@@ -486,15 +547,14 @@ export class GameScene extends Phaser.Scene {
   private endRun(state: Exclude<State, 'playing'>) {
     if (this.state !== 'playing') return;
     this.state = state; // UIScene shows the end screen
+    this.hideTouchControls();
   }
 
-  private throwShuriken(pointer: Phaser.Input.Pointer) {
+  private throwShuriken(target: Point) {
     const p = this.player;
     if (p.dead || p.slashing || p.dashing || this.time.now - this.lastThrowAt < SHURIKEN.cooldownMs) return;
     this.lastThrowAt = this.time.now;
 
-    // Convert at click time: the camera may have moved since the pointer last moved.
-    const target = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
     this.player.faceToward(target.x, SHURIKEN.faceThrowMs);
     const hand = this.player.handPosition(SHURIKEN.handOffset);
     this.spawnShuriken(this.playerShurikens, p.body.center, hand.x, hand.y, target.x, target.y)?.clearTint();

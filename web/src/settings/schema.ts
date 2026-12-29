@@ -1,4 +1,4 @@
-import { DASH, ENEMY, GNAW, HOOK, LOG, PHYSICS, PLAYER, SHURIKEN, SWIM, SWORD } from '../config';
+import { DASH, ENEMY, GNAW, HOOK, LOG, PHYSICS, PLAYER, SHURIKEN, SWIM, SWORD, TOUCH } from '../config';
 
 /** One value of config.ts that the settings menu can change. */
 export type Param = {
@@ -48,6 +48,7 @@ const gnaw = of('GNAW', GNAW);
 const log = of('LOG', LOG);
 const hook = of('HOOK', HOOK);
 const swim = of('SWIM', SWIM);
+const touch = of('TOUCH', TOUCH);
 const enemy = of('ENEMY', ENEMY);
 const eKnock = of('ENEMY.knockback', ENEMY.knockback);
 const eJump = of('ENEMY.jump', ENEMY.jump);
@@ -257,6 +258,18 @@ export const SETTINGS: Group = {
             eKnock('y', 'Knocked up', 'px/s', 0, 2000, { step: 10 }),
           ],
         },
+      ],
+    },
+    {
+      title: 'Touch controls',
+      params: [
+        touch('size', 'Size of the buttons and the stick', '×', 0.6, 2, { step: 0.05 }),
+        touch('opacity', 'Opacity', '×', 0.1, 1, { step: 0.05 }),
+        touch('stickRadius', 'Stick: thumb travel', 'px', 10, 100),
+        touch('deadZone', 'Stick: part that does nothing', '×', 0, 0.9, { step: 0.05 }),
+        touch('aimDeadZone', 'Aiming: shorter drags are taps', 'px', 2, 60),
+        touch('aimDrag', 'Aiming: drag for the full distance', 'px', 30, 200, { step: 5 }),
+        touch('hookAngle', 'Tapping the hook: preferred angle', '°', 0, 90, { step: 5 }),
       ],
     },
   ],

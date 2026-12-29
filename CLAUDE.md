@@ -42,6 +42,9 @@ dev builds expose the game as `window.game`; stepping frames with `game.loop.sle
   mirrored when facing left (`entities/common.ts`).
 - Levels are text: a 20 px ASCII tile grid plus entities in `web/src/levels/*.json`. Edit them as
   text, then run `npm run levels format` and `npm run levels check`. The format is in `web/LEVELS.md`.
+- Touch controls (`web/src/touch/`) are HTML on top of the canvas. `GameScene` reads them next to the
+  keys, so whatever the player gets a key for also needs a button there. Phones show the picture at
+  about half size: `isTouchMode()` switches to larger texts.
 - Tiles, trees and parallax are drawn by `levels/LevelView.ts`; solid tiles are merged into
   rectangles for physics and for the line-of-sight checks that stop shurikens and the sword from
   passing through walls.

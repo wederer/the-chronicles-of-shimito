@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { REPORT } from '../config';
 import { changeLines } from '../settings/store';
+import { isTouchMode } from '../touch/controls';
 import { download, el, holdGame, onHotkey, overlayOpen, showPanel } from '../ui/overlay';
 
 /**
@@ -244,7 +245,7 @@ function showForm(snapshot: HTMLImageElement, where: ReportContext, startKind: K
   setStep('compose');
   redraw();
   const close = showPanel(panel, onClose);
-  title.focus();
+  if (!isTouchMode()) title.focus(); // on phones the keyboard would cover the form
 }
 
 function drawShape(ctx: CanvasRenderingContext2D, s: Shape) {

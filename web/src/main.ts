@@ -10,6 +10,7 @@ import { EditorHUDScene } from './scenes/EditorHUDScene';
 import { installSettings } from './settings/menu';
 import { loadSettings } from './settings/store';
 import { installReporter } from './report/report';
+import { installTouchControls } from './touch/controls';
 
 loadSettings(); // before anything reads config values
 
@@ -27,6 +28,13 @@ const game = new Phaser.Game({
   scene: [BootScene, PreloadScene, TitleScene, GameScene, UIScene, EditorScene, EditorHUDScene],
 });
 
+// When a phone is turned, Phaser fits the picture to the old size of the page and only then reads the
+// new one, so it misses the change. Read first, then fit.
+window.addEventListener('resize', () => {
+  game.scale.getParentBounds();
+  game.scale.refresh();
+});
+
 // B or F8 anywhere (and a button on the title screen) opens the bug/idea report form. The text
 // says where in the game the report was made.
 installReporter(game, () => {
@@ -41,6 +49,8 @@ installReporter(game, () => {
 installSettings(game, () => {
   if (game.scene.isActive('Game')) (game.scene.getScene('Game') as GameScene).restartLevel();
 });
+
+installTouchControls(game);
 
 // Handy for poking at the running game from the browser console during development.
 if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;

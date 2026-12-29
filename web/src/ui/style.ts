@@ -1,4 +1,4 @@
-/** Styles of the report form and the settings menu (injected once). Dark panel and orange accent like the title screen. */
+/** Styles of the report form, the settings menu and the game menu (injected once). Dark panel and orange accent like the title screen. */
 export const OVERLAY_CSS = `
 .rp-backdrop {
   position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
@@ -54,6 +54,19 @@ export const OVERLAY_CSS = `
 .rp-param input[type=range] { width: 100%; accent-color: #ff8c1a; }
 .rp-number { padding: 4px 6px; }
 .rp-settings .rp-actions { flex-wrap: wrap; }
+.rp-menu { width: min(520px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rp-menu > :not(.rp-item) { grid-column: 1 / -1; margin: 0; }
+.rp-menu .rp-item { margin: 0; }
+.rp-menu .rp-item:last-child { grid-column: 1 / -1; }
+/* Phones held sideways. */
+@media (max-height: 440px) {
+  .rp-backdrop { padding: 6px; }
+  .rp-panel { padding: 10px 14px; }
+  .rp-panel h2 { font-size: 18px; margin-bottom: 6px; }
+  .rp-crumbs { margin-bottom: 4px; }
+  .rp-status:empty { display: none; }
+  .rp-actions .rp-btn { padding: 8px 10px; }
+}
 @media (max-width: 620px) { .rp-param { grid-template-columns: 1fr 92px 48px 36px; } .rp-param .rp-name { grid-column: 1 / -1; } }
 .rp-item:focus-visible, .rp-crumb:focus-visible, .rp-seg:focus-visible, .rp-tool:focus-visible, .rp-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 `;

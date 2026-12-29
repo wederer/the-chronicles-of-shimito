@@ -13,7 +13,7 @@ export type HookWorld = {
 type HookState = 'idle' | 'flying' | 'anchored' | 'enemy' | 'returning';
 
 /**
- * The grappling hook. It flies toward the mouse; in a platform it anchors and the player swings
+ * The grappling hook. It flies where it is aimed; in a platform it anchors and the player swings
  * on it (using it again reels in), in an enemy it drags the enemy to the player.
  */
 export class Hook {
@@ -32,6 +32,11 @@ export class Hook {
     private readonly world: HookWorld,
   ) {
     this.gfx = scene.add.graphics().setDepth(4);
+  }
+
+  /** Using it now reels in rather than shoots. */
+  get anchored() {
+    return this.state === 'anchored';
   }
 
   /** The hook key: shoot, or reel in when already anchored. Returns what happened. */

@@ -147,6 +147,17 @@ export const SWIM = {
   leapSpeed: 720, // a bit less than a jump from the ground
   surfaceDepth: 45, // px: hitbox top at most this far below the surface counts as "at the surface"
 };
+// On-screen controls for phones and tablets (src/touch). Lengths are CSS pixels on a phone that is
+// 390 px across its short side; everything grows and shrinks a little with the screen.
+export const TOUCH = {
+  size: 1, // scales the stick and all buttons
+  opacity: 0.8,
+  stickRadius: 36, // thumb travel; further out the stick follows the thumb. Small: quick to turn around
+  deadZone: 0.25, // share of the radius where the stick does nothing yet
+  aimDeadZone: 14, // dragging a button less than this counts as a tap: the game picks the target
+  aimDrag: 75, // dragging this far reaches the full distance (logs)
+  hookAngle: 60, // degrees above the horizon: a tap on the hook prefers platforms in this direction
+};
 /** In-game "report a bug or idea" (src/report): issues go to this GitHub repo. */
 export const REPORT = { repo: 'wederer/the-chronicles-of-shimito', maxTitle: 120, maxDescription: 1500 };
 export const CLOUD_DRIFT = 6.7; // px/s, original: 1 px per 30 repaints at 5 ms

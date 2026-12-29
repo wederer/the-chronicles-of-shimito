@@ -2,8 +2,11 @@ import Phaser from 'phaser';
 import { DASH, HOOK, PHYSICS, PLAYER, SWIM, SWORD } from '../config';
 import { applyFacing, flashHit, knockback, placeFeetAt, turn, type BodyBox } from './common';
 
-/** waterY: the surface of the water the beaver's centre is in, or null. */
-export type PlayerInput = { left: boolean; right: boolean; jump: boolean; down: boolean; gnaw?: boolean; waterY: number | null };
+/**
+ * waterY: the surface of the water the beaver's centre is in, or null. up: swims up without the
+ * leap that `jump` does at the surface (the touch stick; on the keyboard, up is also jump).
+ */
+export type PlayerInput = { left: boolean; right: boolean; jump: boolean; up: boolean; down: boolean; gnaw?: boolean; waterY: number | null };
 
 // Hitbox inside the 191x137 hi-res frame (torso + head, without tail and headband ends),
 // for the right-facing art. When facing left the art is mirrored, so the offset is mirrored too.
@@ -388,7 +391,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.jumping = true;
       return;
     }
-    const up = !locked && input.jump;
+    const up = !locked && (input.jump || input.up);
     const down = !locked && input.down;
     const atSurface = body.center.y < waterY + 12; // floats with the head out, without bobbing out
     const target = down ? SWIM.speed : atSurface ? 0 : up ? -SWIM.speed : -SWIM.floatSpeed;

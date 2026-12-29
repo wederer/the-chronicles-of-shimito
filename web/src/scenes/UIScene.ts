@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, PLAYER } from '../config';
+import { isTouchMode } from '../touch/controls';
 import type { GameScene } from './GameScene';
 
 /**
@@ -11,6 +12,7 @@ export class UIScene extends Phaser.Scene {
   private enemyCount!: Phaser.GameObjects.Text;
   private debugText!: Phaser.GameObjects.Text;
   private noticeText!: Phaser.GameObjects.Text;
+  private keyHelp!: Phaser.GameObjects.Text;
   private shownEnd: string | null = null;
 
   constructor() {
@@ -24,7 +26,7 @@ export class UIScene extends Phaser.Scene {
       this.hearts.push(this.add.text(18 + i * 36, 12, '♥', { fontSize: '36px', color: '#e8323c' }).setStroke('#000', 5));
     }
     this.enemyCount = this.add.text(20, 58, '', { fontSize: '18px', color: '#ffffff' }).setShadow(1, 1, '#000', 2);
-    this.add
+    this.keyHelp = this.add
       .text(GAME_WIDTH / 2, GAME_HEIGHT - 12, `A/D move · Space jump · Click throw · Right-click/J sword · Shift+dir dash\nR gnaw tree · Q summon log · F hook, F again reel in, Space let go\nEnter reset · Esc title · \` debug · B report · T settings${import.meta.env.DEV ? ' · E editor' : ''}`, {
         fontSize: '16px',
         color: '#ffffff',
@@ -44,6 +46,11 @@ export class UIScene extends Phaser.Scene {
     const hud = game.hudState();
     this.hearts.forEach((h, i) => h.setColor(i < hud.hp ? '#e8323c' : '#3a3a3a'));
     this.enemyCount.setText(`Ninja beavers left: ${hud.enemiesLeft}   Wood: ${hud.wood}`);
+    // Phones show the picture at about half size: larger text there.
+    const onTouch = isTouchMode();
+    this.keyHelp.setVisible(!onTouch);
+    this.enemyCount.setFontSize(onTouch ? 26 : 18);
+    this.noticeText.setFontSize(onTouch ? 32 : 22);
     this.debugText.setVisible(hud.debugLines !== null).setText(hud.debugLines ?? []);
     this.noticeText.setText(game.notice && game.time.now < game.notice.until ? game.notice.text : '');
     if (hud.state !== 'playing' && this.shownEnd !== hud.state) {
@@ -56,6 +63,18 @@ export class UIScene extends Phaser.Scene {
     const [title, color] = won ? ['Level clear!', '#ffd34d'] : ['You were defeated', '#ff6b6b'];
     this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.55).setOrigin(0);
     this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 24, title, { fontSize: '56px', color, fontStyle: 'bold' }).setOrigin(0.5).setStroke('#000', 7);
-    this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 40, 'Enter: play again  ·  Esc: title screen', { fontSize: '22px', color: '#ffffff' }).setOrigin(0.5);
+    if (!isTouchMode()) {
+      this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 40, 'Enter: play again  ·  Esc: title screen', { fontSize: '22px', color: '#ffffff' }).setOrigin(0.5);
+      return;
+    }
+    const game = this.scene.get('Game') as GameScene;
+    const button = (x: number, label: string, action: () => void) =>
+      this.add
+        .text(x, GAME_HEIGHT / 2 + 85, label, { fontSize: '34px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#2c2f40', padding: { x: 28, y: 24 } })
+        .setOrigin(0.5)
+        .setInteractive()
+        .on('pointerup', action);
+    button(GAME_WIDTH / 2 - 180, 'Play again', () => game.restartLevel());
+    button(GAME_WIDTH / 2 + 180, 'Title screen', () => game.toTitle());
   }
 }

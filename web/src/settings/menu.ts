@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { openReport } from '../report/report';
-import { el, holdGame, onHotkey, showPanel } from '../ui/overlay';
+import { el, holdGame, onceResumed, onHotkey, showPanel } from '../ui/overlay';
 import { paramsIn, SETTINGS, type Group, type Param } from './schema';
 import { changes, isChanged, saveSettings, setParam } from './store';
 
@@ -129,10 +129,9 @@ export function openSettings() {
   };
   window.addEventListener('keydown', onKey);
   play.onclick = closePanel;
-  // Phaser resumes the scenes with the next frame; only then can they restart or pause again.
   const closeThen = (action: () => void) => {
     closePanel();
-    game!.events.once('poststep', action);
+    onceResumed(game!, action);
   };
   restart.onclick = () => closeThen(restartLevel);
   report.onclick = () => closeThen(() => openReport('settings'));
